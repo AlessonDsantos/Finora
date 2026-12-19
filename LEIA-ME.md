@@ -1,6 +1,6 @@
 # Finora
 
-App de finanças para descobrir para onde o dinheiro vai. Versão 1.4.
+App de finanças para descobrir para onde o dinheiro vai. Versão 1.5.
 
 ## Testar no computador antes de publicar
 
@@ -50,6 +50,8 @@ Quem administra o Firebase consegue ver os lançamentos de todos os usuários pe
 
 - Compra à vista no cartão conta no mês da compra. Parcela conta no mês em que é cobrada. Dá para mudar em Ajustes.
 - Pagamento de fatura não é gasto, porque as compras já foram contadas. Se não houver compras do cartão, ele conta e avisa.
+- O seletor no topo mostra a casa toda ou uma pessoa. O gasto fica com o dono da conta que pagou.
+- Pix entre pessoas da casa é neutro em Todos. Na visão de cada um, aparece em linha própria e muda o que sobra.
 - Transferência entre suas contas e dinheiro guardado não são gasto.
 - "Ainda dá para gastar" = renda − o que saiu − o que foi guardado − o que ainda vai vencer no mês.
 

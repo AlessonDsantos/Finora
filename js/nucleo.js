@@ -332,10 +332,46 @@
     if (t.parcela && t.parcela.total > 1) return t.mesFatura || t.data.slice(0, 7);
     return (S.config && S.config.modoCartao) === 'fatura' ? (t.mesFatura || t.data.slice(0, 7)) : t.data.slice(0, 7);
   }
+  // ---------- Pessoas ----------
+  const primeiroNome = (t) => titulo(String((t && t.nome) || '').trim().split(/\s+/)[0] || 'Titular');
+  function donoDaConta(S, id) {
+    const c = S.contas.find(x => x.id === id); if (!c) return null;
+    if (c.titular) return c.titular;
+    const con = (S.conexoes || []).find(x => Object.values(x.mapa || {}).includes(id));
+    return (con && typeof con.titular === 'string' && con.titular) || null;
+  }
+  // A mesma casa vista por uma pessoa só: contas, lançamentos e compromissos dela.
+  // "entre" guarda o que ela trocou com outra pessoa da casa: não é gasto nem renda, mas muda o que sobra para ela.
+  function visao(S, pid) {
+    const eu = (S.titulares || []).find(t => t.id === pid); if (!eu) return S;
+    const dono = new Map(S.contas.map(c => [c.id, donoDaConta(S, c.id)]));
+    const V = { ...S, pessoa: pid, contas: S.contas.filter(c => dono.get(c.id) === pid), tx: S.tx.filter(t => dono.get(t.conta) === pid), limites: {}, config: { ...S.config, renda: +eu.renda || 0 }, entre: new Map() };
+    const transf = S.tx.filter(t => t.categoria === 'transferencia' && !t.ignorar), usados = new Set(), minhas = transf.filter(t => dono.get(t.conta) === pid);
+    const parDe = (t, serve) => transf.find(x => x !== t && !usados.has(x) && x.conta !== t.conta && serve(dono.get(x.conta)) && Math.abs(x.valor + t.valor) < 0.005 && difDias(x.data, t.data) <= 1);
+    const nomeDe = (p) => semAcento(p.nome).toUpperCase().replace(/\s+/g, ' ').trim(), outros = S.titulares.filter(p => p.id !== pid && nomeDe(p).includes(' '));
+    const citado = (t) => { const k = semAcento(t.desc).toUpperCase(), p = outros.find(p => k.includes(nomeDe(p))); return p && p.id; };
+    const faltam = [];
+    for (const t of minhas) { // primeiro, entre as contas da própria pessoa
+      if (usados.has(t)) continue;
+      const par = !citado(t) && parDe(t, d => d === pid);
+      if (par) usados.add(t).add(par); else faltam.push(t);
+    }
+    for (const t of faltam) {
+      if (usados.has(t)) continue;
+      const nome = citado(t), par = parDe(t, d => d && d !== pid && (!nome || d === nome));
+      if (par) usados.add(par);
+      const com = nome || (par && dono.get(par.conta)); if (com) V.entre.set(t.id, com);
+    }
+    V.recorrentes = (S.recorrentes || []).filter(r => r.titular ? r.titular === pid : V.tx.some(t => recorrenteDe({ ...V, recorrentes: [r] }, t)));
+    V.parcelamentos = (S.parcelamentos || []).filter(p => (p.titular || dono.get(p.conta)) === pid);
+    return V;
+  }
+
   function recorrenteDe(S, t) {
     if (t.valor >= 0 || (t.parcela && t.parcela.total > 1)) return null;
     const ch = chave(t.desc);
     return (S.recorrentes || []).find(r => {
+      if (r.titular && donoDaConta(S, t.conta) !== r.titular) return false;
       const k = r.chave || chave(r.nome);
       return k && (ch === k || (k.length >= 4 && ch.includes(k)));
     }) || null;
@@ -345,7 +381,7 @@
     if (t.ignorar) return { tipo: 'neutro' };
     const conta = ix.ct.get(t.conta), cat = ix.cats.get(t.categoria) || ix.cats.get('outros');
     if (cat.id === 'guardado') return { tipo: 'guardado' };
-    if (cat.id === 'transferencia') return { tipo: 'neutro' };
+    if (cat.id === 'transferencia') return S.entre && S.entre.has(t.id) ? { tipo: 'entre', com: S.entre.get(t.id) } : { tipo: 'neutro' };
     if (cat.id === 'fatura') {
       if ((conta && conta.tipo === 'cartao') || temDetalheCartao(S, t, ix)) return { tipo: 'neutro' };
       return { tipo: 'gasto', grupo: 'dia', semDetalhe: true };
@@ -369,7 +405,7 @@
 
   function resumo(S, mes, ate) {
     const ix = indice(S);
-    const r = { mes, entrou: 0, guardado: 0, grupos: { fixas: 0, parcelas: 0, assinaturas: 0, dia: 0 }, categorias: {}, lancamentos: [], recsVistos: new Set(), semDetalhe: 0 };
+    const r = { mes, entrou: 0, guardado: 0, grupos: { fixas: 0, parcelas: 0, assinaturas: 0, dia: 0 }, categorias: {}, lancamentos: [], recsVistos: new Set(), semDetalhe: 0, entre: {} };
     for (const t of S.tx) {
       if (mesDe(S, t, ix) !== mes) continue;
       r.lancamentos.push(t);
@@ -377,6 +413,7 @@
       const p = papel(S, t, ix);
       if (p.tipo === 'entrou') r.entrou += t.valor;
       else if (p.tipo === 'guardado') r.guardado -= t.valor;
+      else if (p.tipo === 'entre') r.entre[p.com] = arred((r.entre[p.com] || 0) + t.valor);
       else if (p.tipo === 'gasto') {
         r.grupos[p.grupo] -= t.valor;
         r.categorias[t.categoria] = arred((r.categorias[t.categoria] || 0) - t.valor);
@@ -387,7 +424,8 @@
     for (const g in r.grupos) r.grupos[g] = arred(r.grupos[g]);
     r.entrou = arred(r.entrou); r.guardado = arred(r.guardado); r.semDetalhe = arred(r.semDetalhe);
     r.saiu = soma(Object.values(r.grupos));
-    r.resultado = arred(r.entrou - r.saiu);
+    r.recebido = soma(Object.values(r.entre).filter(v => v > 0)); r.enviado = -soma(Object.values(r.entre).filter(v => v < 0));
+    r.resultado = arred(r.entrou + r.recebido - r.saiu - r.enviado);
     return r;
   }
 
@@ -432,10 +470,11 @@
       if (t.valor >= 0 || t.ignorar || (t.parcela && t.parcela.total > 1) || t.data > hoje) continue;
       const cat = ix.cats.get(t.categoria); if (cat && (cat.grupo === 'neutro' || HABITO.includes(cat.id))) continue;
       const k = chave(t.desc); if (k.length < 3) continue;
-      (mapa.get(k) || mapa.set(k, []).get(k)).push(t);
+      const d = donoDaConta(S, t.conta) || '', g = d + '|' + k;
+      (mapa.get(g) || mapa.set(g, { k, d, l: [] }).get(g)).l.push(t);
     }
     const out = [];
-    for (const [k, l] of mapa) {
+    for (const { k, d, l } of mapa.values()) {
       if ((S.naoRecorrentes || []).includes(k) || recorrenteDe(S, l[0])) continue;
       const meses = new Set(l.map(t => t.data.slice(0, 7)));
       const conhecido = STREAMINGS.test(k) || l.some(t => t.categoria === 'assinaturas');
@@ -449,7 +488,7 @@
       if (vs.some(v => Math.abs(v - med) > med * (fixa ? 0.6 : 0.15))) continue;
       const dias = l.slice(-4).map(t => +t.data.slice(8)), alcance = Math.max(...dias) - Math.min(...dias);
       if (Math.min(alcance, 30 - alcance) > 6) continue;
-      out.push({ chave: k, nome: titulo(nomeLimpo(ult)), valor: arred(-ult.valor), dia: +ult.data.slice(8), tipo: fixa || !conhecido && !['assinaturas', 'lazer'].includes(ult.categoria) ? 'fixas' : 'assinaturas', categoria: ult.categoria, vezes: meses.size });
+      out.push({ chave: k, titular: d || undefined, nome: titulo(nomeLimpo(ult)), valor: arred(-ult.valor), dia: +ult.data.slice(8), tipo: fixa || !conhecido && !['assinaturas', 'lazer'].includes(ult.categoria) ? 'fixas' : 'assinaturas', categoria: ult.categoria, vezes: meses.size });
     }
     return out.sort((a, b) => b.valor - a.valor);
   }
@@ -466,6 +505,7 @@
 
   // ---------- Previsões ----------
   function rendaPrevista(S, mes) {
+    if (!S.pessoa && (S.titulares || []).some(t => +t.renda > 0)) return soma(S.titulares, t => rendaPrevista(visao(S, t.id), mes)); // a casa soma a renda de cada um
     if (S.config && +S.config.renda > 0) return +S.config.renda;
     const v = [1, 2, 3].map(i => resumo(S, somaMes(mes, -i)).entrou).filter(x => x > 0);
     return v.length ? arred(soma(v) / v.length) : 0;
@@ -487,7 +527,7 @@
   function podeGastar(S, hoje) {
     const mes = hoje.slice(0, 7), r = resumo(S, mes), prev = rendaPrevista(S, mes);
     const renda = Math.max(r.entrou, prev), falta = soma(aVencer(S, hoje), x => x.valor);
-    const valor = arred(renda - r.saiu - Math.max(0, r.guardado) - falta);
+    const valor = arred(renda + r.recebido - r.enviado - r.saiu - Math.max(0, r.guardado) - falta);
     const dias = diasNoMes(mes) - +hoje.slice(8) + 1;
     return { valor, porDia: arred(Math.max(0, valor) / dias), dias, renda, falta, temRenda: renda > 0 };
   }
@@ -566,7 +606,7 @@
   }
 
   return {
-    CATEGORIAS, GRUPOS, categoriasDe, categoria, arred, soma, somaMes, difMes, diasNoMes, novoId, chave, numero, data, ehData, semAcento, lerParcela, classificar,
+    primeiroNome, donoDaConta, visao, CATEGORIAS, GRUPOS, categoriasDe, categoria, arred, soma, somaMes, difMes, diasNoMes, novoId, chave, numero, data, ehData, semAcento, lerParcela, classificar,
     marcarTransferencias, mesDaFatura, textoDe, lerOFX, lerCSV, faturaInvertida, prepararImportacao, conciliar, indice, mesDe, papel, recorrenteDe, resumo,
     parcelamentos, parcelasNoMes, nomeLimpo, titulo, sugerirRecorrentes, aumentos, rendaPrevista, aVencer, podeGastar, futuro, diagnostico, nomeMes, aplicarPluggy
   };

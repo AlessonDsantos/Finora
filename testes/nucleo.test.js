@@ -90,3 +90,22 @@ test('nomes dos dois donos são reconhecidos', () => {
   const S = base({ config: { nome: 'José da Silva, Maria de Souza' } }), c = (d) => N.classificar(S, { desc: d, valor: -5 }, S.contas[0]);
   assert.equal(c('Pix enviado - MARIA DE SOUZA'), 'transferencia'); assert.equal(c('Pix enviado - JOSE DA SILVA'), 'transferencia'); assert.equal(c('Pix enviado - PEDRO LIMA'), 'pessoas');
 });
+test('filtro por pessoa: cada um fecha certo e a casa não conta o Pix entre os dois', () => {
+  const T = 'transferencia', S = base({ titulares: [{ id: 'J', nome: 'João Prado' }, { id: 'M', nome: 'Mara Prado' }], contas: [{ id: 'j1', tipo: 'banco' }, { id: 'j2', tipo: 'banco', titular: 'J' }, { id: 'm', tipo: 'banco', titular: 'M' }, { id: 'solta', tipo: 'banco' }],
+    conexoes: [{ titular: 'J', mapa: { x: 'j1' } }], recorrentes: [{ id: 'r', nome: 'Aluguel', chave: 'ALUGUEL', valor: 1000, dia: 8, tipo: 'fixas' }], parcelamentos: [{ id: 'p', nome: 'Sofá', total: 3, valor: 50, inicio: '2026-12', titular: 'M' }],
+    tx: [tx('j1', '2026-12-05', 4000, 'SALARIO', 'salario'), tx('m', '2026-12-05', 2000, 'SALARIO', 'salario'), tx('j1', '2026-12-08', -1000, 'ALUGUEL', 'moradia'), tx('m', '2026-12-08', -300, 'MERCADO', 'mercado'),
+      tx('j1', '2026-12-10', -200, 'PIX ENVIADO MARA PRADO', T), tx('m', '2026-12-10', 200, 'PIX RECEBIDO', T), tx('j1', '2026-12-11', -700, 'PIX ENVIADO', T), tx('j2', '2026-12-11', 700, 'PIX RECEBIDO', T), tx('solta', '2026-12-11', -9, 'X', 'outros')] });
+  const c = N.resumo(S, '2026-12'), j = N.resumo(N.visao(S, 'J'), '2026-12'), m = N.resumo(N.visao(S, 'M'), '2026-12');
+  assert.equal(c.resultado, 4691); assert.deepEqual(c.entre, {});
+  assert.deepEqual(j.entre, { M: -200 }); assert.equal(j.resultado, 2800); assert.deepEqual(m.entre, { J: 200 }); assert.equal(m.resultado, 1900);
+  assert.equal(N.arred(j.resultado + m.resultado - 9), c.resultado, 'as partes somam a casa');
+  assert.equal(N.visao(S, 'J').recorrentes.length, 1); assert.equal(N.visao(S, 'M').recorrentes.length, 0); assert.equal(N.futuro(N.visao(S, 'M'), '2026-12-19', 1)[0].parcelas, 50);
+  S.titulares[0].renda = 4500; S.titulares[1].renda = 2500; assert.equal(N.rendaPrevista(S, '2026-12'), 7000); assert.equal(N.rendaPrevista(N.visao(S, 'M'), '2026-12'), 2500);
+  assert.equal(N.podeGastar(N.visao(S, 'M'), '2026-12-19').valor, 2350);
+});
+test('a mesma assinatura das duas pessoas vira duas sugestões', () => {
+  const S = base({ titulares: [{ id: 'J', nome: 'A B' }, { id: 'M', nome: 'C D' }], contas: [{ id: 'j', tipo: 'cartao', titular: 'J' }, { id: 'm', tipo: 'cartao', titular: 'M' }] });
+  for (const k of ['10', '11', '12']) for (const c of ['j', 'm']) S.tx.push(tx(c, `2026-${k}-08`, -23.9, 'SPOTIFY', 'assinaturas'));
+  const s = N.sugerirRecorrentes(S, '2026-12-19'); assert.deepEqual(s.map(x => x.titular).sort(), ['J', 'M']);
+  S.recorrentes = s.map((x, k) => ({ id: 'r' + k, ...x })); assert.equal(N.resumo(S, '2026-12').grupos.assinaturas, 47.8); assert.equal(N.aVencer(S, '2026-12-19').length, 0); assert.equal(N.visao(S, 'M').recorrentes.length, 1);
+});

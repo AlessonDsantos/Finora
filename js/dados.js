@@ -67,6 +67,8 @@
       { id: 'sa', nome: 'Santander conta', banco: 'Santander', tipo: 'banco', saldo: 96.1 },
       { id: 'sac', nome: 'Santander cartão', banco: 'Santander', tipo: 'cartao', fecha: 25, vence: 5 }
     ];
+    S.titulares = [{ id: 'p1', nome: 'Rafael Moura' }, { id: 'p2', nome: 'Luana Moura' }];
+    S.contas.forEach(c => { c.titular = c.banco === 'Santander' ? 'p1' : 'p2'; });
     let i = 0; const mh = hoje.slice(0, 7);
     const p = (conta, mes, dia, valor, desc, x) => {
       const data = mes + '-' + String(Math.min(dia, N.diasNoMes(mes))).padStart(2, '0');
@@ -79,7 +81,8 @@
     for (let k = 5; k >= 0; k--) {
       const m = N.somaMes(mh, -k);
       p('sa', m, 5, 3850, 'CREDITO DE SALARIO EMPRESA');
-      p('sa', m, 5, -1900, 'PIX ENVIADO MINHA CONTA NU'); p('nu', m, 5, 1900, 'Transferência recebida pelo Pix');
+      p('nu', m, 6, 2100, 'SALARIO LOJA CENTRO');
+      p('sa', m, 5, -500, 'PIX ENVIADO LUANA MOURA'); p('nu', m, 5, 500, 'Transferência recebida pelo Pix - Rafael Moura');
       p('sa', m, 8, -1150, 'ALUGUEL IMOBILIARIA CENTRAL'); p('sa', m, 12, -(138 + rnd() * 50), 'ENEL DISTRIBUICAO SP'); p('nu', m, 15, -99.9, 'VIVO FIBRA INTERNET');
       p('nuc', m, 8, k > 1 ? -44.9 : -59.9, 'NETFLIX.COM'); p('nuc', m, 14, -23.9, 'SPOTIFY BR'); p('sac', m, 2, -19.9, 'AMAZON PRIME BR'); p('sac', m, 17, -34.9, 'GOOGLE ONE');
       p('nuc', m, 10, -119.9, 'SMART FIT ACADEMIA');
@@ -93,7 +96,7 @@
     parc('nuc', 'MAGAZINE LUIZA CELULAR', 189.9, 10, -7); parc('sac', 'CASAS BAHIA GELADEIRA', 245.5, 12, -4); parc('nuc', 'KABUM MONITOR', 98.3, 6, -1);
     S.tx.filter(t => t.parcela === undefined).forEach(t => { const q = N.lerParcela(t.desc); if (q) t.parcela = q; });
     N.marcarTransferencias(S);
-    S.recorrentes = N.sugerirRecorrentes(S, hoje).slice(0, 6).map((r, n) => ({ id: 'r' + n, nome: r.nome, valor: r.valor, dia: r.dia, tipo: r.tipo, categoria: r.categoria, chave: r.chave }));
+    S.recorrentes = N.sugerirRecorrentes(S, hoje).slice(0, 6).map((r, n) => ({ id: 'r' + n, titular: r.titular, nome: r.nome, valor: r.valor, dia: r.dia, tipo: r.tipo, categoria: r.categoria, chave: r.chave }));
     S.limites = { delivery: 300 };
     return S;
   };

@@ -177,3 +177,16 @@ dialog .miolo { padding: .25rem 1.5rem 1.5rem; display: grid; gap: 1rem; } dialo
 .passos { list-style: decimal; padding-left: 1.25rem; display: grid; gap: .4rem; font-size: .95rem; } dialog .texto { min-height: 0; padding: 0; }
 .pessoa .linha-bt { grid-row: 1 / 3; grid-column: 2; align-self: center; }
 @media (max-width: 46rem) { .pessoa { grid-template-columns: minmax(0, 1fr); } .pessoa .linha-bt { grid-row: auto; grid-column: auto; padding-top: .5rem; order: 1; } }
+
+/* Seletor de pessoa */
+.so-leitor { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.pessoas { display: flex; gap: .2rem; padding: .25rem; background: var(--papel); border: 1px solid var(--linha); border-radius: .85rem; margin-right: .5rem; }
+.pessoas button { display: flex; align-items: center; justify-content: center; gap: .5rem; min-height: 2.5rem; padding: 0 .9rem 0 .5rem; border: 0; border-radius: .6rem; background: none; font-weight: 600; color: var(--fraca); min-width: 0; }
+.pessoas button > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 9rem; }
+.pessoas button:not([aria-pressed=true]):hover { background: var(--suave); color: var(--tinta); } .pessoas button[aria-pressed=true] { background: var(--marca); color: var(--sobre-marca); }
+.av { width: 1.75rem; height: 1.75rem; border-radius: 50%; display: inline-grid; place-items: center; font: 750 .85rem/1 var(--display); color: #fff; flex: none; }
+.av.mini { width: 1.25rem; height: 1.25rem; font-size: .7rem; margin-right: .4rem; vertical-align: .08em; }
+.duo { display: flex; } .duo .av { box-shadow: 0 0 0 2px var(--papel); } .duo .av + .av { margin-left: -.55rem; } [aria-pressed=true] .duo .av { box-shadow: 0 0 0 2px var(--marca); }
+.pessoa-sel { margin-right: .5rem; } .pessoa-sel select { margin: 0; } .duas.uma { grid-template-columns: minmax(0, 1fr); }
+@media (max-width: 46rem) { .topo { flex-wrap: wrap; } .pessoas, .pessoa-sel { order: 3; width: 100%; margin: .35rem 0 0; } .pessoas button { flex: 1 1 auto; padding: 0 .5rem; } }
+@media (prefers-color-scheme: dark) { .pessoas button[aria-pressed=true] { background: var(--marca-2); } [aria-pressed=true] .duo .av { box-shadow: 0 0 0 2px var(--marca-2); } }

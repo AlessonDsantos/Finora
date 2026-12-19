@@ -5,8 +5,9 @@
   const e = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const hojeStr = () => new Date().toLocaleDateString('en-CA');
   let hoje = hojeStr();
-  const ui = { tela: 'inicio', mes: hoje.slice(0, 7), busca: '', cat: '', conta: '', limite: 80, oculto: false, sinc: false };
-  try { ui.oculto = localStorage.getItem('financas-oculto') === '1'; } catch (x) { /* sem armazenamento */ }
+  const ui = { tela: 'inicio', mes: hoje.slice(0, 7), busca: '', cat: '', conta: '', limite: 80, oculto: false, sinc: false, pessoa: '' };
+  try { ui.oculto = localStorage.getItem('financas-oculto') === '1'; ui.pessoa = localStorage.getItem('financas-pessoa') || ''; } catch (x) { /* sem armazenamento */ }
+  let V = null; // o que está na tela: a casa toda ou uma pessoa
   let S = null, loja = null, usuario = null, antesExemplo = null, sincAuto = false, pendenteImp = null, pendenteCon = null;
 
   const fmt = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
@@ -56,6 +57,21 @@
   const salvarTx = (l) => l.length ? loja.salvar(l).catch(falhou) : null;
   const apagarTx = (l) => l.length ? loja.apagar(l).catch(falhou) : null;
 
+  // ---------- Pessoas ----------
+  const CORES = ['#31609f', '#8b4583', '#14707f', '#8a5a12'];
+  const avatar = (id, x) => { const i = S.titulares.findIndex(t => t.id === id); return i < 0 ? '' : `<span class="av ${x || ''}" style="background:${CORES[i % 4]}" aria-hidden="true">${e(N.primeiroNome(S.titulares[i])[0])}</span>`; };
+  const nomeP = (id) => N.primeiroNome(S.titulares.find(t => t.id === id));
+  const varias = () => S.titulares.length > 1;
+  const comNome = (frase) => V.pessoa ? `${e(nomeP(V.pessoa))}, ${(frase[0].toLowerCase() + frase.slice(1)).replace('até agora,', 'até agora')}` : frase;
+  const opPessoa = (sel) => `<option value="">Da casa, sem pessoa definida</option>${S.titulares.map(t => `<option value="${e(t.id)}" ${t.id === sel ? 'selected' : ''}>${e(t.nome)}</option>`).join('')}`;
+  const campoPessoa = (sel, r) => varias() ? `<label>${r || 'De quem é?'}<select name="titular">${opPessoa(sel)}</select></label>` : '';
+  function seletor() {
+    if (!varias()) return '';
+    if (S.titulares.length > 3) return `<label class="pessoa-sel"><span class="so-leitor">Ver dados de</span><select id="f-pessoa"><option value="">Todos</option>${S.titulares.map(t => `<option value="${e(t.id)}" ${V.pessoa === t.id ? 'selected' : ''}>${e(N.primeiroNome(t))}</option>`).join('')}</select></label>`;
+    const b = (id, av, n) => `<button data-acao="pessoa" data-id="${e(id)}" aria-pressed="${(V.pessoa || '') === id}">${av}<span>${e(n)}</span></button>`;
+    return `<div class="pessoas" role="group" aria-label="Ver dados de">${b('', `<span class="duo">${S.titulares.map(t => avatar(t.id)).join('')}</span>`, 'Todos')}${S.titulares.map(t => b(t.id, avatar(t.id), N.primeiroNome(t))).join('')}</div>`;
+  }
+
   // ---------- Telas ----------
   function menu() {
     const l = [['inicio', 'Início'], ['gastos', 'Gastos'], ['compromissos', 'Compromissos'], ['futuro', 'Futuro'], ['ajustes', 'Ajustes']];
@@ -64,7 +80,7 @@
   function topo(comMes) {
     const olho = `<button class="icone" data-acao="olho" aria-label="${ui.oculto ? 'Mostrar' : 'Esconder'} valores" title="${ui.oculto ? 'Mostrar' : 'Esconder'} valores">${ic(ui.oculto ? 'olhoN' : 'olho')}</button>`;
     const sinc = S.conexoes.length ? `<button class="icone ${ui.sinc ? 'girando' : ''}" data-acao="sincronizar" aria-label="Buscar lançamentos do banco" title="Buscar lançamentos do banco" ${ui.sinc ? 'disabled' : ''}>${ic('sinc')}</button>` : '';
-    return `<div class="topo"><div class="mes">${comMes ? `<button class="icone" data-acao="mes" data-n="-1" aria-label="Mês anterior">${ic('esq')}</button><b>${maius(N.nomeMes(ui.mes))}</b><button class="icone" data-acao="mes" data-n="1" aria-label="Próximo mês" ${ui.mes >= hoje.slice(0, 7) ? 'disabled' : ''}>${ic('dir')}</button>` : ''}</div>${sinc}${olho}</div>`;
+    return `<div class="topo"><div class="mes">${comMes ? `<button class="icone" data-acao="mes" data-n="-1" aria-label="Mês anterior">${ic('esq')}</button><b>${maius(N.nomeMes(ui.mes))}</b><button class="icone" data-acao="mes" data-n="1" aria-label="Próximo mês" ${ui.mes >= hoje.slice(0, 7) ? 'disabled' : ''}>${ic('dir')}</button>` : ''}</div>${ui.tela === 'ajustes' ? '' : seletor()}${sinc}${olho}</div>`;
   }
   function avisos() {
     let h = '';
@@ -74,11 +90,15 @@
       if (c.erro) h += `<div class="faixa mal"><span><b>${e(c.banco)} parou de atualizar.</b> ${e(c.erro)}</span><button class="bt" data-acao="ir" data-tela="ajustes">Ver conexão</button></div>`;
       else if (c.venceEm && (Date.parse(c.venceEm) - Date.now()) / 864e5 < 15) h += `<div class="faixa"><span>A autorização do ${e(c.banco)} vence em ${diaCurto(c.venceEm)}. Renove no Meu Pluggy para não parar.</span></div>`;
     }
+    const soltas = V.pessoa && ui.tela !== 'ajustes' ? S.contas.filter(c => !N.donoDaConta(S, c.id) && S.tx.some(t => t.conta === c.id)) : [];
+    if (soltas.length) h += `<div class="faixa"><span>${soltas.length > 1 ? `${soltas.length} contas não têm` : `${e(soltas[0].nome)} não tem`} pessoa definida e só ${soltas.length > 1 ? 'aparecem' : 'aparece'} em Todos.</span><button class="bt" data-acao="conta" data-id="${e(soltas[0].id)}">Definir pessoa</button></div>`;
     $('#avisos').innerHTML = h;
   }
   function desenhar() {
     if (!S) return;
     hoje = hojeStr();
+    if (ui.pessoa && !(varias() && S.titulares.some(t => t.id === ui.pessoa))) ui.pessoa = '';
+    V = ui.pessoa ? N.visao(S, ui.pessoa) : S;
     document.body.classList.remove('sem-menu'); $('#menu').hidden = false; $('#mais').hidden = false;
     menu(); avisos();
     $('#tela').innerHTML = { inicio, gastos, compromissos, futuro, ajustes }[ui.tela]();
@@ -86,37 +106,40 @@
 
   function inicio() {
     if (!S.tx.length) return vindaVazia();
-    const r = N.resumo(S, ui.mes), atual = ui.mes === hoje.slice(0, 7), G = N.GRUPOS;
-    const base = Math.max(r.entrou, r.saiu + Math.max(0, r.guardado)) || 1, pc = (v) => (Math.max(0, v) / base * 100).toFixed(2) + '%';
+    const r = N.resumo(V, ui.mes), atual = ui.mes === hoje.slice(0, 7), G = N.GRUPOS;
+    const tinha = N.arred(r.entrou + r.recebido), base = Math.max(tinha, r.saiu + r.enviado + Math.max(0, r.guardado)) || 1, pc = (v) => (Math.max(0, v) / base * 100).toFixed(2) + '%';
     let ac = 0;
     const linhas = Object.keys(G).map(g => {
       const v = r.grupos[g], h = `<button class="l" data-acao="ir" data-tela="${g === 'dia' ? 'gastos' : 'compromissos'}"><span class="n">${G[g]}</span><span class="tr"><i style="--de:${pc(ac)};--larg:${pc(v)};--cor:${cor(g)}"></i></span><span class="v">${v > 0 ? '−' : ''} ${R(Math.abs(v))}</span></button>`;
       ac += Math.max(0, v); return h;
     }).join('');
+    const trocas = Object.entries(r.entre).filter(x => x[1]), veio = r.entrou, linhaP = (id, v, de, nome) => `<div class="l"><span class="n">${nome} ${e(nomeP(id))}</span><span class="tr"><i style="--de:${pc(de)};--larg:${pc(Math.abs(v))};--cor:var(--renda)"></i></span><span class="v">${v < 0 ? '−' : ''} ${R(Math.abs(v))}</span></div>`;
+    let pe = veio; const deles = trocas.filter(x => x[1] > 0).map(([id, v]) => { const h = linhaP(id, v, pe, 'De'); pe += v; return h; }).join('');
+    const paraEles = trocas.filter(x => x[1] < 0).map(([id, v]) => { const h = linhaP(id, v, ac, 'Para'); ac -= v; return h; }).join('');
     const guard = r.guardado > 0 ? `<div class="l"><span class="n">Guardado</span><span class="tr"><i style="--de:${pc(ac)};--larg:${pc(r.guardado)};--cor:var(--bom)"></i></span><span class="v">${R(r.guardado)}</span></div>` : '';
     const res = N.arred(r.resultado - Math.max(0, r.guardado)), positivo = res >= 0;
-    const barraFim = positivo ? [pc(r.entrou - res), pc(res)] : [pc(r.entrou), pc(-res)];
+    const barraFim = positivo ? [pc(tinha - res), pc(res)] : [pc(tinha), pc(-res)];
     const nomeM = N.nomeMes(ui.mes).split(' ')[0];
     const frase = atual
-      ? (r.entrou === 0 ? `Nenhuma entrada em ${nomeM} até agora` : positivo ? `Até agora, sobram ${R(res)} em ${nomeM}` : `Em ${nomeM}, já saíram ${R(-res)} a mais do que entrou`)
+      ? (tinha === 0 ? `Nenhuma entrada em ${nomeM} até agora` : positivo ? `Até agora, sobram ${R(res)} em ${nomeM}` : `Em ${nomeM}, já saíram ${R(-res)} a mais do que entrou`)
       : (positivo ? `Em ${nomeM}, sobraram ${R(res)}` : `Em ${nomeM}, faltaram ${R(-res)}`);
-    const motivos = N.diagnostico(S, ui.mes, hoje, R).slice(0, 5);
+    const motivos = N.diagnostico(V, ui.mes, hoje, R).slice(0, 5);
     const maior = Object.entries(G).sort((a, b) => r.grupos[b[0]] - r.grupos[a[0]])[0];
-    const esq = `<section class="folha"><h2>Para onde foi</h2><div class="escoa" style="--renda-ate:${pc(r.entrou)}">
+    const esq = `<section class="folha"><h2>Para onde foi</h2><div class="escoa" style="--renda-ate:${pc(tinha)}">
         <div class="l"><span class="n">Entrou</span><span class="tr"><i style="--de:0%;--larg:${pc(r.entrou)};--cor:var(--renda)"></i></span><span class="v">${R(r.entrou)}</span></div>
-        ${linhas}${guard}
+        ${deles}${linhas}${paraEles}${guard}
         <div class="l fim"><span class="n">${positivo ? 'Sobra' : 'Falta'}</span><span class="tr"><i style="--de:${barraFim[0]};--larg:${barraFim[1]};--cor:var(--${positivo ? 'bom' : 'ruim'})"></i></span><span class="v ${positivo ? 'bom' : 'ruim'}">${R(Math.abs(res))}</span></div></div>
-        <p class="legenda pequena fraca">A linha tracejada marca até onde vai o que entrou.${S.config.modoCartao === 'fatura' ? ' Compras do cartão contam no mês da fatura.' : ''}</p></section>
+        <p class="legenda pequena fraca">A linha tracejada marca até onde vai o que entrou${r.recebido ? ', contando o que veio de casa' : ''}.${S.config.modoCartao === 'fatura' ? ' Compras do cartão contam no mês da fatura.' : ''}</p></section>
       <section class="folha motivo"><h2>Por que ${positivo && !atual ? 'sobrou só isso' : 'não sobra'}</h2>${motivos.length ? `<ul class="motivos">${motivos.map(m => `<li class="${m.tipo}">${e(m.txt)}${m.cat ? `<button class="texto" data-acao="ver-cat" data-cat="${e(m.cat)}">Ver lançamentos</button>` : ''}</li>`).join('')}</ul>` : '<p class="fraca">Nada fora do normal neste mês. Com mais meses de lançamentos, a comparação fica melhor.</p>'}</section>`;
-    let dir = '', lado = `<div class="lado par-n"><div><p>Entrou</p><b>${R(r.entrou)}</b></div><div><p>Saiu</p><b>${R(r.saiu)}</b></div>${r.guardado > 0 ? `<div><p>Guardado</p><b>${R(r.guardado)}</b></div>` : ''}</div>`;
+    let dir = '', lado = `<div class="lado par-n"><div><p>Entrou</p><b>${R(r.entrou)}</b></div><div><p>Saiu</p><b>${R(r.saiu)}</b></div>${trocas.map(([id, v]) => `<div><p>${v > 0 ? 'De' : 'Para'} ${e(nomeP(id))}</p><b>${R(Math.abs(v))}</b></div>`).join('')}${r.guardado > 0 ? `<div><p>Guardado</p><b>${R(r.guardado)}</b></div>` : ''}</div>`;
     if (atual) {
-      const p = N.podeGastar(S, hoje), v = N.aVencer(S, hoje);
+      const p = N.podeGastar(V, hoje), v = N.aVencer(V, hoje);
       lado = `<div class="lado">${p.temRenda ? (p.valor > 0 ? `<p>Ainda dá para gastar</p><strong>${R(p.valor)}</strong><p>São ${R(p.porDia)} por dia até o fim do mês, já separando o que falta vencer.</p>` : `<p>O mês já passou do limite em</p><strong>${R(-p.valor)}</strong><p>A conta inclui o que ainda vai vencer. Cada gasto novo aumenta a falta.</p>`) : '<p>Informe sua renda mensal para saber quanto ainda dá para gastar.</p>'}<button class="texto" data-acao="renda">Renda considerada: ${R(p.renda)}</button></div>`;
       if (v.length) dir += `<section class="folha depois"><h2>Ainda vai vencer</h2><ul class="lista">${v.slice(0, 6).map(x => `<li><div class="item"><span class="n">${e(x.nome)}</span><span class="v">${R(x.valor)}</span><small>${x.data < hoje ? 'Era para ' + diaCurto(x.data) + ', ainda não apareceu' : 'Dia ' + diaCurto(x.data)}</small></div></li>`).join('')}</ul>${v.length > 6 ? `<p class="pequena fraca">E mais ${v.length - 6}, em Compromissos.</p>` : ''}</section>`;
     }
     const lim = Object.entries(S.limites);
-    dir += `<section class="folha depois"><h2>Limites do mês</h2>${lim.length ? `<div class="barras">${lim.map(([c, l]) => { const g = r.categorias[c] || 0; return `<button class="barra" data-acao="limites"><b>${e(N.categoria(S, c).nome)}</b><span class="${g > l ? 'ruim' : ''}">${R(g)} de ${R(l)}</span><span class="t"><i style="--larg:${Math.min(100, Math.max(0, g / l * 100))}%;--cor:var(--${g > l ? 'ruim' : 'dia'})"></i></span></button>`; }).join('')}</div>` : '<p class="fraca pequena">Escolha até 3 categorias que mais pesam e defina um teto.</p>'}<button class="texto" data-acao="limites">${lim.length ? 'Mudar limites' : 'Definir limites'}</button></section>`;
-    return topo(true) + `<section class="painel"><div><h1>${frase}</h1>${r.saiu > 0 ? `<p>O que mais pesou: ${maior[1].toLowerCase()}, com ${R(r.grupos[maior[0]])}.</p>` : ''}</div>${lado}</section><div class="duas inicio"><div class="pilha">${esq}</div><div class="pilha">${dir}</div></div>`;
+    if (!V.pessoa) dir += `<section class="folha depois"><h2>Limites do mês</h2>${lim.length ? `<div class="barras">${lim.map(([c, l]) => { const g = r.categorias[c] || 0; return `<button class="barra" data-acao="limites"><b>${e(N.categoria(S, c).nome)}</b><span class="${g > l ? 'ruim' : ''}">${R(g)} de ${R(l)}</span><span class="t"><i style="--larg:${Math.min(100, Math.max(0, g / l * 100))}%;--cor:var(--${g > l ? 'ruim' : 'dia'})"></i></span></button>`; }).join('')}</div>` : '<p class="fraca pequena">Escolha até 3 categorias que mais pesam e defina um teto.</p>'}<button class="texto" data-acao="limites">${lim.length ? 'Mudar limites' : 'Definir limites'}</button></section>`;
+    return topo(true) + `<section class="painel"><div><h1>${comNome(frase)}</h1>${r.saiu > 0 ? `<p>O que mais pesou: ${maior[1].toLowerCase()}, com ${R(r.grupos[maior[0]])}.</p>` : ''}</div>${lado}</section><div class="duas inicio ${dir ? '' : 'uma'}"><div class="pilha">${esq}</div>${dir ? `<div class="pilha">${dir}</div>` : ''}</div>`;
   }
 
   function vindaVazia() {
@@ -125,8 +148,8 @@
   }
 
   function filtrados() {
-    const ix = N.indice(S), b = N.semAcento(ui.busca).toLowerCase();
-    return S.tx.filter(t => (b || N.mesDe(S, t, ix) === ui.mes) && (!ui.cat || t.categoria === ui.cat) && (!ui.conta || t.conta === ui.conta) && (!b || N.semAcento(t.desc + ' ' + (t.nome || '') + ' ' + N.categoria(S, t.categoria).nome).toLowerCase().includes(b)))
+    const ix = N.indice(V), b = N.semAcento(ui.busca).toLowerCase();
+    return V.tx.filter(t => (b || N.mesDe(V, t, ix) === ui.mes) && (!ui.cat || t.categoria === ui.cat) && (!ui.conta || t.conta === ui.conta) && (!b || N.semAcento(t.desc + ' ' + (t.nome || '') + ' ' + N.categoria(S, t.categoria).nome).toLowerCase().includes(b)))
       .sort((a, c) => c.data.localeCompare(a.data) || a.id.localeCompare(c.id));
   }
   function listaTx() {
@@ -135,34 +158,34 @@
     for (const t of l.slice(0, ui.limite)) {
       if (t.data !== d) { d = t.data; h += `</ul><h3 class="dia-t">${d === hoje ? 'Hoje' : new Date(d + 'T12:00').toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long', year: ui.busca ? 'numeric' : undefined })}</h3><ul class="lista">`; }
       const c = contaDe(t.conta);
-      h += `<li><button class="item ic ${t.ignorar ? 'riscado' : ''}" data-acao="editar" data-id="${e(t.id)}">${chip(t)}<span class="n">${e(N.titulo(N.nomeLimpo(t)))}</span><span class="v ${t.valor > 0 ? 'bom' : ''}">${t.valor > 0 ? '+' : '−'} ${R(Math.abs(t.valor))}</span><small class="${t.categoria === 'outros' ? 'aviso' : ''}">${e(N.categoria(S, t.categoria).nome)}${t.parcela ? `, parcela ${t.parcela.n} de ${t.parcela.total}` : ''}</small><small>${e(c ? c.nome : '')}${t.pendente ? ', pendente' : ''}</small></button></li>`;
+      h += `<li><button class="item ic ${t.ignorar ? 'riscado' : ''}" data-acao="editar" data-id="${e(t.id)}">${chip(t)}<span class="n">${e(N.titulo(N.nomeLimpo(t)))}</span><span class="v ${t.valor > 0 ? 'bom' : ''}">${t.valor > 0 ? '+' : '−'} ${R(Math.abs(t.valor))}</span><small class="${t.categoria === 'outros' ? 'aviso' : ''}">${e(N.categoria(S, t.categoria).nome)}${t.parcela ? `, parcela ${t.parcela.n} de ${t.parcela.total}` : ''}</small><small>${varias() && !V.pessoa ? avatar(N.donoDaConta(S, t.conta), 'mini') : ''}${e(c ? c.nome : '')}${t.pendente ? ', pendente' : ''}</small></button></li>`;
     }
     return h + '</ul>' + (l.length > ui.limite ? '<button class="bt" data-acao="mais-linhas" style="margin-top:1rem">Mostrar mais</button>' : '');
   }
   function gastos() {
-    const r = N.resumo(S, ui.mes), cs = Object.entries(r.categorias).filter(x => x[1] > 0).sort((a, b) => b[1] - a[1]), mx = cs.length ? cs[0][1] : 1;
-    const usadas = N.categoriasDe(S).filter(c => S.tx.some(t => t.categoria === c.id));
-    return topo(true) + `<div class="titulo"><h1>${r.saiu > 0 ? `${R(r.saiu)} de gastos em ${N.nomeMes(ui.mes).split(' ')[0]}` : `Sem gastos em ${N.nomeMes(ui.mes).split(' ')[0]}`}</h1></div>
-      <div class="duas"><section class="folha"><div class="filtros"><input type="search" id="busca" placeholder="Buscar em todos os meses" aria-label="Buscar lançamentos" value="${e(ui.busca)}"><select id="f-conta" aria-label="Filtrar por conta"><option value="">Todas as contas</option>${S.contas.map(c => `<option value="${e(c.id)}" ${ui.conta === c.id ? 'selected' : ''}>${e(c.nome)}</option>`).join('')}</select></div>
+    const r = N.resumo(V, ui.mes), cs = Object.entries(r.categorias).filter(x => x[1] > 0).sort((a, b) => b[1] - a[1]), mx = cs.length ? cs[0][1] : 1;
+    const usadas = N.categoriasDe(S).filter(c => V.tx.some(t => t.categoria === c.id));
+    return topo(true) + `<div class="titulo"><h1>${V.pessoa ? e(nomeP(V.pessoa)) + ': ' : ''}${r.saiu > 0 ? `${R(r.saiu)} de gastos em ${N.nomeMes(ui.mes).split(' ')[0]}` : `Sem gastos em ${N.nomeMes(ui.mes).split(' ')[0]}`}</h1></div>
+      <div class="duas"><section class="folha"><div class="filtros"><input type="search" id="busca" placeholder="Buscar em todos os meses" aria-label="Buscar lançamentos" value="${e(ui.busca)}"><select id="f-conta" aria-label="Filtrar por conta"><option value="">Todas as contas</option>${V.contas.map(c => `<option value="${e(c.id)}" ${ui.conta === c.id ? 'selected' : ''}>${e(c.nome)}</option>`).join('')}</select></div>
       ${ui.cat ? `<div class="faixa pequena" style="margin:.5rem 0 0"><span>Mostrando: <b>${e(N.categoria(S, ui.cat).nome)}</b></span><button class="texto" data-acao="ver-cat" data-cat="">Ver tudo</button></div>` : ''}<div id="lista">${listaTx()}</div></section>
       <section class="folha"><h2>Por categoria</h2><div class="barras">${cs.map(([c, v]) => `<button class="barra" data-acao="ver-cat" data-cat="${ui.cat === c ? '' : e(c)}" aria-pressed="${ui.cat === c}"><b>${e(N.categoria(S, c).nome)}</b><span>${R(v)}</span><span class="t"><i style="--larg:${v / mx * 100}%;--cor:${cor(N.GRUPOS[N.categoria(S, c).grupo] ? N.categoria(S, c).grupo : 'dia')}"></i></span></button>`).join('') || '<p class="fraca">Nada ainda.</p>'}</div>
       <label style="margin-top:1rem">Ver outra categoria<select id="f-cat"><option value="">Todas</option>${usadas.map(c => `<option value="${e(c.id)}" ${ui.cat === c.id ? 'selected' : ''}>${e(c.nome)}</option>`).join('')}</select></label></section></div>`;
   }
 
   function compromissos() {
-    const ps = N.parcelamentos(S, hoje).filter(g => !g.encerrado), sg = N.sugerirRecorrentes(S, hoje), mes = hoje.slice(0, 7), rec = S.recorrentes;
+    const ps = N.parcelamentos(V, hoje).filter(g => !g.encerrado), sg = N.sugerirRecorrentes(V, hoje), mes = hoje.slice(0, 7), rec = V.recorrentes;
     const pm = N.soma(N.parcelasNoMes(ps, mes), g => g.valor), rs = N.soma(rec, x => +x.valor), rest = N.soma(ps, g => g.restante);
     const linhaRec = (t) => { const l = rec.filter(r => r.tipo === t).sort((a, b) => b.valor - a.valor); return l.length ? `<ul class="lista">${l.map(r => `<li><button class="item" data-acao="recorrente" data-id="${e(r.id)}"><span class="n">${e(r.nome)}</span><span class="v">${R(r.valor)}</span><small>Todo dia ${+r.dia}</small><small>${R(r.valor * 12)} por ano</small></button></li>`).join('')}</ul>` : '<p class="fraca">Nada cadastrado.</p>'; };
-    return topo(false) + `<div class="titulo"><h1>${R(pm + rs)} por mês já têm dono</h1><p class="fraca">${R(pm)} em parcelas e ${R(rs)} em contas e assinaturas.</p></div>
-      ${sg.length ? `<section class="folha" style="margin-bottom:1.25rem"><h2>Isto se repete todo mês?</h2><p class="fraca pequena">Encontrei nos seus lançamentos. Confirme para entrar na previsão.</p><ul class="lista">${sg.slice(0, 8).map((s, i) => `<li><div class="item"><span class="n">${e(s.nome)}</span><span class="v">${R(s.valor)}</span><small>${s.vezes} meses, perto do dia ${s.dia}</small><span class="linha-bt"><button class="bt" data-acao="nao-rec" data-chave="${e(s.chave)}" aria-label="${e(s.nome)} não se repete">Não</button><button class="bt forte" data-acao="sim-rec" data-chave="${e(s.chave)}" aria-label="Confirmar ${e(s.nome)}">Sim</button></span></div></li>`).join('')}</ul></section>` : ''}
+    return topo(false) + `<div class="titulo"><h1>${V.pessoa ? e(nomeP(V.pessoa)) + ': ' : ''}${R(pm + rs)} por mês já têm dono</h1><p class="fraca">${R(pm)} em parcelas e ${R(rs)} em contas e assinaturas.</p></div>
+      ${sg.length ? `<section class="folha" style="margin-bottom:1.25rem"><h2>Isto se repete todo mês?</h2><p class="fraca pequena">Encontrei nos seus lançamentos. Confirme para entrar na previsão.</p><ul class="lista">${sg.slice(0, 8).map((s, i) => `<li><div class="item"><span class="n">${e(s.nome)}</span><span class="v">${R(s.valor)}</span><small>${!V.pessoa && varias() ? avatar(s.titular, 'mini') : ''}${s.vezes} meses, perto do dia ${s.dia}</small><span class="linha-bt"><button class="bt" data-acao="nao-rec" data-chave="${e(s.chave)}" aria-label="${e(s.nome)} não se repete">Não</button><button class="bt forte" data-acao="sim-rec" data-chave="${e(s.chave)}" data-titular="${e(s.titular || '')}" aria-label="Confirmar ${e(s.nome)}">Sim</button></span></div></li>`).join('')}</ul></section>` : ''}
       <div class="duas iguais"><section class="folha"><h2>Parcelas</h2>${ps.length ? `<p class="fraca pequena">Faltam ${R(rest)} depois deste mês.</p><div class="barras">${ps.map(g => `<${g.auto ? 'div' : 'button'} class="barra" ${g.auto ? '' : `data-acao="parcela" data-id="${e(g.id)}"`}><b>${e(N.titulo(g.nome))}</b><span>${R(g.valor)}</span><span class="t"><i style="--larg:${g.atual / g.total * 100}%;--cor:var(--parcelas)"></i></span><small class="fraca">${g.atual ? `Parcela ${g.atual} de ${g.total}` : `${g.total} parcelas, começa em ${mesCurto(g.inicio)}`}</small><small class="fraca">Acaba em ${mesCurto(g.fim)}</small></${g.auto ? 'div' : 'button'}>`).join('')}</div>` : '<p class="fraca">Nenhuma parcela em aberto. As do cartão aparecem sozinhas quando você conecta ou importa.</p>'}<button class="texto" data-acao="parcela">Adicionar parcela</button></section>
       <div class="pilha"><section class="folha"><h2>Assinaturas</h2>${linhaRec('assinaturas')}<button class="texto" data-acao="recorrente" data-tipo="assinaturas">Adicionar assinatura</button></section><section class="folha"><h2>Contas fixas</h2>${linhaRec('fixas')}<button class="texto" data-acao="recorrente" data-tipo="fixas">Adicionar conta fixa</button></section></div></div>`;
   }
 
   function futuro() {
-    const f = N.futuro(S, hoje, 12), mx = Math.max(1, ...f.map(x => Math.max(x.total, x.renda))), renda = f[0].renda;
+    const f = N.futuro(V, hoje, 12), mx = Math.max(1, ...f.map(x => Math.max(x.total, x.renda))), renda = f[0].renda;
     const pc = (v) => (v / mx * 100).toFixed(2) + '%', ult = f[11], ganho = N.arred(f[0].total - ult.total);
-    return topo(false) + `<div class="titulo"><h1>${f[0].total > 0 ? `${maius(N.nomeMes(f[0].mes).split(' ')[0])} já começa com ${R(f[0].total)} comprometidos` : 'Nada comprometido nos próximos meses'}</h1>${renda && f[0].total ? `<p class="fraca">É ${Math.round(f[0].total / renda * 100)}% da renda de ${R(renda)}.${ganho > 0 ? ` Sem novas parcelas, em um ano você terá ${R(ganho)} a mais por mês.` : ''}</p>` : ''}<button class="texto" data-acao="renda">${S.config.renda ? 'Mudar renda mensal' : 'Informar renda mensal'}</button></div>
+    return topo(false) + `<div class="titulo"><h1>${V.pessoa ? e(nomeP(V.pessoa)) + ': ' : ''}${f[0].total > 0 ? `${V.pessoa ? N.nomeMes(f[0].mes).split(' ')[0] : maius(N.nomeMes(f[0].mes).split(' ')[0])} já começa com ${R(f[0].total)} comprometidos` : 'Nada comprometido nos próximos meses'}</h1>${renda && f[0].total ? `<p class="fraca">É ${Math.round(f[0].total / renda * 100)}% da renda de ${R(renda)}.${ganho > 0 ? ` Sem novas parcelas, em um ano você terá ${R(ganho)} a mais por mês.` : ''}</p>` : ''}<button class="texto" data-acao="renda">${V.config.renda || (!V.pessoa && S.titulares.some(t => +t.renda > 0)) ? 'Mudar renda mensal' : 'Informar renda mensal'}</button></div>
       <section class="folha"><div class="chaves"><span style="--cor:var(--fixas)">Contas fixas</span><span style="--cor:var(--assinaturas)">Assinaturas</span><span style="--cor:var(--parcelas)">Parcelas</span><span style="--cor:var(--trilho)">${renda ? 'Livre' : ''}</span></div>
       <div class="meses" style="margin-top:1rem">${f.map(x => `<div class="l"><b>${maius(mesCurto(x.mes))}</b><span class="tr">${['fixas', 'assinaturas', 'parcelas'].map(g => x[g] > 0 ? `<i style="--larg:${pc(x[g])};--cor:${cor(g)}"></i>` : '').join('')}</span><span class="v">${renda ? `<span class="${x.livre < 0 ? 'ruim' : ''}">${x.livre < 0 ? 'faltam' : 'livres'} ${R(Math.abs(x.livre))}</span>` : R(x.total)}</span>${x.terminam.length ? `<span class="solta">Última parcela: ${x.terminam.map(g => `${e(N.titulo(g.nome))} (${R(g.valor)})`).join(', ')}</span>` : ''}</div>`).join('')}</div></section>`;
   }
@@ -173,11 +196,11 @@
       <section class="folha ajuste"><header><h2>Bancos conectados</h2><p class="fraca">Pelo Meu Pluggy (Open Finance). O app só lê, nunca movimenta dinheiro.</p></header><div class="corpo">
         ${S.conexoes.length ? `<ul class="lista">${S.conexoes.map(x => `<li><div class="item"><span class="n">${e(x.banco)}</span><button class="bt perigo" data-acao="desconectar" data-id="${e(x.id)}">Desconectar</button><small style="white-space:normal">${x.erro ? `<span class="ruim">${e(x.erro)}</span>` : `Dados do banco de ${quando(x.atualizadoEm)}`}. Última busca: ${quando(x.ultima)}</small></div></li>`).join('')}</ul>` : ''}
         <div class="linha-bt"><button class="bt forte" data-acao="conectar">Conectar banco</button>${S.conexoes.length ? `<button class="bt" data-acao="sincronizar" ${ui.sinc ? 'disabled' : ''}>${ui.sinc ? 'Buscando…' : 'Buscar agora'}</button>` : ''}</div></div></section>
-      ${S.titulares.length ? `<section class="folha ajuste"><header><h2>Pessoas</h2><p class="fraca">De quem são os bancos. Cada pessoa usa as próprias chaves do Meu Pluggy.</p></header><div class="corpo"><ul class="lista">${S.titulares.map(t => `<li><div class="item pessoa"><span class="n">${e(t.nome)}</span><span class="linha-bt"><button class="bt" data-acao="chaves" data-id="${e(t.id)}" aria-label="Trocar chaves de ${e(t.nome)}">Trocar chaves</button><button class="bt perigo" data-acao="tirar-chaves" data-id="${e(t.id)}" aria-label="Remover ${e(t.nome)}">Remover</button></span><small>Client ID com final ${e(t.final)}</small></div></li>`).join('')}</ul><div><button class="bt" data-acao="chaves">Adicionar pessoa</button></div></div></section>` : ''}
+      ${S.titulares.length ? `<section class="folha ajuste"><header><h2>Pessoas</h2><p class="fraca">De quem são os bancos. Cada pessoa usa as próprias chaves do Meu Pluggy.</p></header><div class="corpo"><ul class="lista">${S.titulares.map(t => `<li><div class="item pessoa"><span class="n">${avatar(t.id, 'mini')}${e(t.nome)}</span><span class="linha-bt"><button class="bt" data-acao="editar-pessoa" data-id="${e(t.id)}" aria-label="Editar ${e(t.nome)}">Editar</button><button class="bt" data-acao="chaves" data-id="${e(t.id)}" aria-label="Trocar chaves de ${e(t.nome)}">Trocar chaves</button><button class="bt perigo" data-acao="tirar-chaves" data-id="${e(t.id)}" aria-label="Remover ${e(t.nome)}">Remover</button></span><small>${+t.renda ? `Renda de ${R(t.renda)}` : 'Renda pela média dos últimos meses'}</small></div></li>`).join('')}</ul><div><button class="bt" data-acao="chaves">Adicionar pessoa</button></div></div></section>` : ''}
       <section class="folha ajuste"><header><h2>Importar arquivo</h2><p class="fraca">Aceita OFX e CSV, de conta ou de cartão. Pode importar o mesmo arquivo de novo: nada entra repetido.</p></header><div class="corpo"><div class="linha-bt"><button class="bt" data-acao="importar">Escolher arquivo</button></div></div></section>
-      <section class="folha ajuste"><header><h2>Contas e cartões</h2></header><div class="corpo">${S.contas.length ? `<ul class="lista">${S.contas.map(x => `<li><button class="item" data-acao="conta" data-id="${e(x.id)}"><span class="n">${e(x.nome)}</span><span class="v">${x.tipo === 'banco' && x.saldo != null ? R(x.saldo) : ''}</span><small>${x.tipo === 'cartao' ? (x.vence ? `Fecha dia ${x.fecha || '?'}, vence dia ${x.vence}` : 'Informe fechamento e vencimento') : 'Conta'}</small></button></li>`).join('')}</ul>` : '<p class="fraca">Aparecem aqui quando você conecta ou importa.</p>'}</div></section>
+      <section class="folha ajuste"><header><h2>Contas e cartões</h2></header><div class="corpo">${S.contas.length ? `<ul class="lista">${S.contas.map(x => `<li><button class="item" data-acao="conta" data-id="${e(x.id)}"><span class="n">${e(x.nome)}</span><span class="v">${x.tipo === 'banco' && x.saldo != null ? R(x.saldo) : ''}</span><small>${x.tipo === 'cartao' ? (x.vence ? `Fecha dia ${x.fecha || '?'}, vence dia ${x.vence}` : 'Informe fechamento e vencimento') : 'Conta'}${S.titulares.length ? (N.donoDaConta(S, x.id) ? ', de ' + e(nomeP(N.donoDaConta(S, x.id))) : ', sem pessoa definida') : ''}</small></button></li>`).join('')}</ul>` : '<p class="fraca">Aparecem aqui quando você conecta ou importa.</p>'}</div></section>
       <section class="folha ajuste"><header><h2>Como calcular</h2></header><div class="corpo"><form class="form" data-form="config"><label>Nome completo dos donos das contas, como aparece no extrato<input name="nome" placeholder="Separe com vírgula se houver mais de um" value="${e(c.nome)}" autocomplete="name"></label><p class="fraca pequena" style="margin-top:-.6rem">Serve para reconhecer transferências entre as contas da casa, que não são gasto nem renda.</p>
-        <label>Renda mensal líquida<input name="renda" inputmode="decimal" value="${c.renda ? String(c.renda).replace('.', ',') : ''}" placeholder="Em branco, usa a média dos últimos 3 meses"></label>
+        ${varias() ? '<div><button type="button" class="bt" data-acao="renda">Renda de cada pessoa</button></div>' : `<label>Renda mensal líquida<input name="renda" inputmode="decimal" value="${c.renda ? String(c.renda).replace('.', ',') : ''}" placeholder="Em branco, usa a média dos últimos 3 meses"></label>`}
         <label>Compras à vista no cartão contam<select name="modoCartao"><option value="compra">no mês da compra</option><option value="fatura" ${c.modoCartao === 'fatura' ? 'selected' : ''}>no mês em que a fatura vence</option></select></label><div><button class="bt forte">Salvar</button></div></form></div></section>
       <section class="folha ajuste"><header><h2>Categorias</h2><p class="fraca">Crie só se as prontas não servirem.</p></header><div class="corpo">${S.categorias.length ? `<ul class="lista">${S.categorias.map(x => `<li><div class="item"><span class="n">${e(x.nome)}</span><button class="bt perigo" data-acao="apagar-cat" data-id="${e(x.id)}">Apagar</button><small>${N.GRUPOS[x.grupo]}</small></div></li>`).join('')}</ul>` : ''}<form class="form" data-form="categoria"><div class="par"><label>Nome<input name="nome" required maxlength="40"></label><label>Entra em<select name="grupo"><option value="dia">Dia a dia</option><option value="fixas">Contas fixas</option><option value="assinaturas">Assinaturas</option></select></label></div><div><button class="bt">Criar categoria</button></div></form>
         ${S.regras.length ? `<details><summary>${S.regras.length} regra${S.regras.length > 1 ? 's' : ''} que o app aprendeu com você</summary><ul class="lista">${S.regras.map((x, i) => `<li><div class="item"><span class="n">${e(N.titulo(x.chave))}</span><button class="bt" data-acao="apagar-regra" data-i="${i}">Esquecer</button><small>${e(N.categoria(S, x.categoria).nome)}</small></div></li>`).join('')}</ul></details>` : ''}</div></section>
@@ -194,7 +217,7 @@
     abrir('Anotar', `<form class="form" data-form="novo"><div class="escolha"><label><input type="radio" name="sentido" value="-1" checked>Gasto</label><label><input type="radio" name="sentido" value="1">Entrada</label></div>
       ${campoV('valor', 'Valor', 0, 'required autofocus')}<label>No que foi<input name="desc" required maxlength="80"></label>
       <label>Categoria<select name="categoria"><option value="">Escolher pelo nome</option>${opCat('')}</select></label>
-      <div class="par"><label>Conta<select name="conta">${opConta()}${S.contas.some(c => c.id === 'dinheiro') ? '' : '<option value="dinheiro">Dinheiro</option>'}</select></label><label>Data<input type="date" name="data" value="${hoje}" required></label></div><button class="bt forte">Salvar</button></form>`);
+      <div class="par"><label>Conta<select name="conta">${opConta((V.pessoa && (V.contas[0] || {}).id) || '')}${(varias() ? S.titulares.map(t => ['dinheiro-' + t.id, 'Dinheiro de ' + N.primeiroNome(t)]) : [['dinheiro', 'Dinheiro']]).filter(x => !contaDe(x[0])).map(x => `<option value="${e(x[0])}">${e(x[1])}</option>`).join('')}</select></label><label>Data<input type="date" name="data" value="${hoje}" required></label></div><button class="bt forte">Salvar</button></form>`);
   }
   function formTx(t) {
     const k = N.chave(t.desc), iguais = S.tx.filter(x => x.id !== t.id && N.chave(x.desc) === k).length;
@@ -207,15 +230,15 @@
   }
   function formRec(r, tipo) {
     abrir(r ? r.nome : tipo === 'fixas' ? 'Nova conta fixa' : 'Nova assinatura', `<form class="form" data-form="rec" data-id="${r ? e(r.id) : ''}"><label>Nome${r ? '' : ', como aparece no extrato'}<input name="nome" required maxlength="60" value="${r ? e(r.nome) : ''}"></label><div class="par">${campoV('valor', 'Valor por mês', r ? +r.valor : 0)}<label>Dia do mês<input type="number" name="dia" min="1" max="31" required value="${r ? +r.dia : ''}"></label></div>
-      <label>Tipo<select name="tipo"><option value="assinaturas">Assinatura</option><option value="fixas" ${(r ? r.tipo : tipo) === 'fixas' ? 'selected' : ''}>Conta fixa</option></select></label><div class="linha-bt"><button class="bt forte">Salvar</button>${r ? `<button type="button" class="bt perigo" data-acao="apagar-rec" data-id="${e(r.id)}">Remover</button>` : ''}</div></form>`);
+      <label>Tipo<select name="tipo"><option value="assinaturas">Assinatura</option><option value="fixas" ${(r ? r.tipo : tipo) === 'fixas' ? 'selected' : ''}>Conta fixa</option></select></label>${campoPessoa(r ? r.titular : V.pessoa)}<div class="linha-bt"><button class="bt forte">Salvar</button>${r ? `<button type="button" class="bt perigo" data-acao="apagar-rec" data-id="${e(r.id)}">Remover</button>` : ''}</div></form>`);
   }
   function formParc(p) {
     const at = p ? Math.max(1, N.difMes(p.inicio, hoje.slice(0, 7)) + 1) : 1;
     abrir(p ? p.nome : 'Nova parcela', `<form class="form" data-form="parc" data-id="${p ? e(p.id) : ''}"><label>O que você comprou<input name="nome" required maxlength="60" value="${p ? e(p.nome) : ''}"></label>${campoV('valor', 'Valor de cada parcela', p ? p.valor : 0)}<div class="par"><label>Parcela deste mês<input type="number" name="n" min="1" max="420" required value="${at}"></label><label>Total de parcelas<input type="number" name="total" min="2" max="420" required value="${p ? p.total : ''}"></label></div>
-      <label>Cartão ou conta<select name="conta">${opConta(p && p.conta)}<option value="">Outro</option></select></label><p class="fraca pequena">Se esta compra aparecer depois no extrato do cartão, o app usa a do extrato e não conta duas vezes.</p><div class="linha-bt"><button class="bt forte">Salvar</button>${p ? `<button type="button" class="bt perigo" data-acao="apagar-parc" data-id="${e(p.id)}">Remover</button>` : ''}</div></form>`);
+      <label>Cartão ou conta<select name="conta">${opConta(p && p.conta)}<option value="">Outro</option></select></label>${campoPessoa(p ? p.titular || N.donoDaConta(S, p.conta) : V.pessoa)}<p class="fraca pequena">Se esta compra aparecer depois no extrato do cartão, o app usa a do extrato e não conta duas vezes.</p><div class="linha-bt"><button class="bt forte">Salvar</button>${p ? `<button type="button" class="bt perigo" data-acao="apagar-parc" data-id="${e(p.id)}">Remover</button>` : ''}</div></form>`);
   }
   function formConta(c) {
-    abrir(c.nome, `<form class="form" data-form="conta" data-id="${e(c.id)}"><label>Nome<input name="nome" required maxlength="40" value="${e(c.nome)}"></label>${c.tipo === 'cartao' ? `<div class="par"><label>Dia em que fecha<input type="number" name="fecha" min="1" max="31" value="${c.fecha || ''}"></label><label>Dia em que vence<input type="number" name="vence" min="1" max="31" value="${c.vence || ''}"></label></div>` : ''}<div class="linha-bt"><button class="bt forte">Salvar</button><button type="button" class="bt perigo" data-acao="apagar-conta" data-id="${e(c.id)}">Apagar conta e lançamentos</button></div></form>`);
+    abrir(c.nome, `<form class="form" data-form="conta" data-id="${e(c.id)}"><label>Nome<input name="nome" required maxlength="40" value="${e(c.nome)}"></label>${campoPessoa(N.donoDaConta(S, c.id))}${c.tipo === 'cartao' ? `<div class="par"><label>Dia em que fecha<input type="number" name="fecha" min="1" max="31" value="${c.fecha || ''}"></label><label>Dia em que vence<input type="number" name="vence" min="1" max="31" value="${c.vence || ''}"></label></div>` : ''}<div class="linha-bt"><button class="bt forte">Salvar</button><button type="button" class="bt perigo" data-acao="apagar-conta" data-id="${e(c.id)}">Apagar conta e lançamentos</button></div></form>`);
   }
   function formLimites() {
     const l = Object.entries(S.limites), ops = (s) => '<option value="">Nenhuma</option>' + N.categoriasDe(S).filter(c => c.grupo === 'dia' && c.id !== 'estorno').map(c => `<option value="${e(c.id)}" ${c.id === s ? 'selected' : ''}>${e(c.nome)}</option>`).join('');
@@ -224,7 +247,11 @@
     const top = Object.entries(med).filter(x => N.categoria(S, x[0]).grupo === 'dia' && x[0] !== 'outros').sort((a, b) => b[1] - a[1]).slice(0, 3);
     abrir('Limites do mês', `${top.length ? `<p class="fraca pequena">Sua média: ${top.map(([c, v]) => `${e(N.categoria(S, c).nome)} ${R(v)}`).join(', ')}.</p>` : ''}<form class="form" data-form="limites">${[0, 1, 2].map(i => `<div class="par"><label>Categoria<select name="c${i}">${ops(l[i] && l[i][0])}</select></label>${campoV('v' + i, 'Teto por mês', l[i] ? +l[i][1] : 0, ' ')}</div>`).join('')}<button class="bt forte">Salvar limites</button></form>`);
   }
-  function formRenda() { abrir('Renda mensal', `<form class="form" data-form="renda">${campoV('renda', 'Quanto cai na conta por mês, já com descontos', S.config.renda, ' ')}<p class="fraca pequena">Em branco, o app usa a média dos últimos 3 meses.</p><button class="bt forte">Salvar</button></form>`); }
+  function formPessoa(t) { abrir('Editar pessoa', `<form class="form" data-form="pessoa" data-id="${e(t.id)}"><label>Nome completo, como aparece no extrato<input name="nome" required maxlength="80" value="${e(t.nome)}"></label>${campoV('renda', 'Renda mensal, já com descontos', +t.renda || 0, ' ')}<p class="fraca pequena">Com a renda em branco, o app usa a média dos últimos 3 meses.</p><button class="bt forte">Salvar</button></form>`); }
+  function formRenda() {
+    const quem = V.pessoa ? S.titulares.filter(t => t.id === V.pessoa) : varias() ? S.titulares : [];
+    abrir('Renda mensal', `<form class="form" data-form="renda">${quem.length ? `<p class="fraca">Quanto cai na conta por mês, já com descontos.</p>` + quem.map(t => campoV('r-' + e(t.id), e(N.primeiroNome(t)), +t.renda || 0, ' ')).join('') : campoV('renda', 'Quanto cai na conta por mês, já com descontos', S.config.renda, ' ')}<p class="fraca pequena">Em branco, o app usa a média dos últimos 3 meses.</p><button class="bt forte">Salvar</button></form>`);
+  }
 
   const valorDe = (f, n) => { const v = Math.abs(N.numero(f.get(n))); return isFinite(v) ? N.arred(v) : 0; };
   const ENVIOS = {
@@ -232,7 +259,7 @@
       const v = valorDe(f, 'valor'); if (!v) return 'Digite um valor maior que zero.';
       if (!N.ehData(f.get('data'))) return 'Escolha uma data válida.';
       let c = contaDe(f.get('conta'));
-      if (!c) { c = { id: 'dinheiro', nome: 'Dinheiro', tipo: 'banco' }; S.contas.push(c); salvarGeral(); }
+      if (!c) { const dono = S.titulares.find(t => f.get('conta') === 'dinheiro-' + t.id); c = { id: dono ? 'dinheiro-' + dono.id : 'dinheiro', nome: dono ? 'Dinheiro de ' + N.primeiroNome(dono) : 'Dinheiro', tipo: 'banco', ...(dono ? { titular: dono.id } : {}) }; S.contas.push(c); salvarGeral(); }
       const t = { id: N.novoId(), conta: c.id, data: f.get('data'), desc: f.get('desc').trim(), valor: v * +f.get('sentido'), origem: 'manual' };
       if (c.tipo === 'cartao') t.mesFatura = N.mesDaFatura(t.data, c);
       t.categoria = f.get('categoria') || N.classificar(S, t, c); if (f.get('categoria')) t.catManual = true;
@@ -252,19 +279,19 @@
     },
     rec(f, id) {
       const v = valorDe(f, 'valor'); if (!v) return 'Digite um valor maior que zero.';
-      const r = S.recorrentes.find(x => x.id === id), d = { nome: f.get('nome').trim(), valor: v, dia: +f.get('dia'), tipo: f.get('tipo') };
+      const r = S.recorrentes.find(x => x.id === id), d = { nome: f.get('nome').trim(), valor: v, dia: +f.get('dia'), tipo: f.get('tipo'), ...(f.has('titular') ? { titular: f.get('titular') || null } : {}) };
       if (r) Object.assign(r, d); else S.recorrentes.push({ id: N.novoId(), chave: N.chave(d.nome), ...d });
       salvarGeral(); recado('Salvo.');
     },
     parc(f, id) {
       const v = valorDe(f, 'valor'), n = +f.get('n'), total = +f.get('total'); if (!v) return 'Digite um valor maior que zero.';
       if (n > total) return 'A parcela deste mês não pode passar do total.';
-      const d = { nome: f.get('nome').trim(), valor: v, total, inicio: N.somaMes(hoje.slice(0, 7), 1 - n), conta: f.get('conta') }, p = S.parcelamentos.find(x => x.id === id);
+      const d = { nome: f.get('nome').trim(), valor: v, total, inicio: N.somaMes(hoje.slice(0, 7), 1 - n), conta: f.get('conta'), ...(f.has('titular') ? { titular: f.get('titular') || null } : {}) }, p = S.parcelamentos.find(x => x.id === id);
       if (p) Object.assign(p, d); else S.parcelamentos.push({ id: N.novoId(), ...d });
       salvarGeral(); recado('Parcela salva.');
     },
     conta(f, id) {
-      const c = contaDe(id); c.nome = f.get('nome').trim();
+      const c = contaDe(id); c.nome = f.get('nome').trim(); if (f.has('titular')) c.titular = f.get('titular') || null;
       if (c.tipo === 'cartao') {
         c.fecha = +f.get('fecha') || null; c.vence = +f.get('vence') || null;
         const m = S.tx.filter(t => t.conta === id && t.origem === 'manual'); m.forEach(t => { t.mesFatura = N.mesDaFatura(t.data, c); }); salvarTx(m);
@@ -272,10 +299,11 @@
       salvarGeral(); recado('Conta salva.');
     },
     config(f) {
-      S.config.nome = f.get('nome').trim(); S.config.renda = valorDe(f, 'renda'); S.config.modoCartao = f.get('modoCartao');
+      S.config.nome = f.get('nome').trim(); if (f.has('renda')) S.config.renda = valorDe(f, 'renda'); S.config.modoCartao = f.get('modoCartao');
       const m = reclassificar(); salvarTx(m); salvarGeral(); recado('Ajustes salvos.');
     },
-    renda(f) { S.config.renda = valorDe(f, 'renda'); salvarGeral(); recado('Renda salva.'); },
+    pessoa(f, id) { const t = S.titulares.find(x => x.id === id); t.nome = f.get('nome').trim().replace(/[,;]/g, ' '); t.renda = valorDe(f, 'renda'); salvarTx(reclassificar()); salvarGeral(); recado('Pessoa salva.'); },
+    renda(f) { if (f.has('renda')) S.config.renda = valorDe(f, 'renda'); else { S.titulares.forEach(t => { if (f.has('r-' + t.id)) t.renda = valorDe(f, 'r-' + t.id); }); S.config.renda = 0; } salvarGeral(); recado('Renda salva.'); },
     categoria(f) { S.categorias.push({ id: 'u' + N.novoId(), nome: f.get('nome').trim(), grupo: f.get('grupo') }); salvarGeral(); recado('Categoria criada.'); },
     limites(f) { const l = {}; [0, 1, 2].forEach(i => { const v = valorDe(f, 'v' + i); if (f.get('c' + i) && v) l[f.get('c' + i)] = v; }); S.limites = l; salvarGeral(); recado('Limites salvos.'); },
     conectar: enviarConexao, chaves: enviarChaves, vincular: enviarVinculo, importar: confirmarImportacao, mapa: aplicarMapa
@@ -317,7 +345,7 @@
     const mf = /(\d{4}-\d{2})-\d{2}/.exec(p.nome);
     p.mesSugerido = mf ? mf[1] : null;
     abrir('Importar lançamentos', `<p><b>${l.length} lançamentos</b>, de ${ds[0].split('-').reverse().join('/')} a ${ds[ds.length - 1].split('-').reverse().join('/')}.</p>
-      <form class="form" data-form="importar"><label>De qual conta é este arquivo?<select name="conta" id="imp-conta">${S.contas.length ? `<optgroup label="Suas contas">${opConta(ex && ex.id)}</optgroup>` : ''}<optgroup label="Criar nova">${NOVAS.map((x, i) => `<option value="nova:${i}" ${i === nv ? 'selected' : ''}>${x[0]}</option>`).join('')}</optgroup></select></label>
+      <form class="form" data-form="importar"><label>De qual conta é este arquivo?<select name="conta" id="imp-conta">${S.contas.length ? `<optgroup label="Suas contas">${opConta(ex && ex.id)}</optgroup>` : ''}<optgroup label="Criar nova">${NOVAS.map((x, i) => `<option value="nova:${i}" ${i === nv ? 'selected' : ''}>${x[0]}</option>`).join('')}</optgroup></select></label><div id="imp-dono" hidden>${campoPessoa(V.pessoa || (S.titulares[0] || {}).id, 'De quem é esta conta?')}</div>
       <div id="imp-cartao" class="form" hidden><div class="par" id="imp-dias"><label>Dia em que fecha<input type="number" name="fecha" min="1" max="31"></label><label>Dia em que vence<input type="number" name="vence" min="1" max="31"></label></div><label>Mês em que esta fatura vence<input type="month" name="mesFatura" value="${p.mesSugerido || ''}"></label><p class="fraca pequena" style="margin-top:-.6rem">Deixe em branco se o arquivo tiver mais de uma fatura.</p></div>
       <div><h3 style="font-size:1rem">Confira os sinais</h3><ul class="lista" id="imp-amostra"></ul></div>
       <label class="marca-ok"><input type="checkbox" name="inverter" id="imp-inv"><span>Está trocado: o que é gasto aparece como entrada</span></label><button class="bt forte">Importar</button></form>`);
@@ -325,13 +353,13 @@
   }
   function atualizarImportar(trocouConta) {
     const v = $('#imp-conta').value, c = contaDe(v), cart = c ? c.tipo === 'cartao' : NOVAS[+v.split(':')[1]][1] === 'cartao', inv = $('#imp-inv');
-    $('#imp-cartao').hidden = !cart; $('#imp-dias').hidden = !!(c && c.vence);
+    $('#imp-cartao').hidden = !cart; $('#imp-dono').hidden = !!c || !varias(); $('#imp-dias').hidden = !!(c && c.vence);
     if (trocouConta) inv.checked = cart && N.faturaInvertida(pendenteImp.lancamentos);
     $('#imp-amostra').innerHTML = pendenteImp.lancamentos.slice(0, 4).map(x => { const val = inv.checked ? -x.valor : x.valor; return `<li><div class="item" style="min-height:2.6rem"><span class="n">${e(x.desc)}</span><span class="v ${val > 0 ? 'bom' : ''}">${val > 0 ? 'entrada' : 'gasto'} ${R(Math.abs(val))}</span></div></li>`; }).join('');
   }
   function confirmarImportacao(f) {
     const v = f.get('conta'); let c = contaDe(v);
-    if (!c) { const [nome, tipo] = NOVAS[+v.split(':')[1]]; c = { id: N.novoId(), nome, tipo, banco: nome.split(' ')[0] }; S.contas.push(c); }
+    if (!c) { const [nome, tipo] = NOVAS[+v.split(':')[1]]; const dono = f.get('titular'); c = { id: N.novoId(), nome: dono ? `${nome} de ${nomeP(dono)}` : nome, tipo, banco: nome.split(' ')[0], ...(dono ? { titular: dono } : {}) }; S.contas.push(c); }
     if (c.tipo === 'cartao' && !c.vence) { c.fecha = +f.get('fecha') || null; c.vence = +f.get('vence') || null; }
     const l = N.prepararImportacao(S, pendenteImp.lancamentos, c, { inverter: !!f.get('inverter'), origem: pendenteImp.formato, mesFatura: c.tipo === 'cartao' && f.get('mesFatura') || null });
     const r = N.conciliar(S.tx.filter(t => t.conta === c.id), l);
@@ -390,7 +418,7 @@
     if (!r.contas.length) return 'A conexão existe, mas o banco ainda não liberou nenhuma conta. Espere alguns minutos e tente de novo.';
     pendenteCon = { itemId, banco, r };
     const usadas = new Set(S.conexoes.flatMap(c => Object.values(c.mapa)));
-    setTimeout(() => abrir('O que veio do ' + banco, `<p class="fraca pequena">Se você já importou arquivo de alguma destas contas, ligue as duas para não repetir.</p><form class="form" data-form="vincular">${r.contas.map((c, i) => { const op = S.contas.filter(x => x.tipo === c.tipo && !usadas.has(x.id) && x.id !== 'dinheiro'), sug = op.find(x => N.semAcento(x.nome).toLowerCase().includes(N.semAcento(banco).toLowerCase())); return `<label>${c.tipo === 'cartao' ? 'Cartão' : 'Conta'}: ${e(c.nome)}${c.final ? ', final ' + e(c.final) : ''}<select name="c${i}"><option value="nova">Adicionar como nova</option>${op.map(x => `<option value="${e(x.id)}" ${x === sug ? 'selected' : ''}>É a mesma que ${e(x.nome)}</option>`).join('')}<option value="fora">Não trazer</option></select></label>`; }).join('')}<button class="bt forte">Trazer lançamentos</button></form>`));
+    setTimeout(() => abrir('O que veio do ' + banco, `<p class="fraca pequena">Se você já importou arquivo de alguma destas contas, ligue as duas para não repetir.</p><form class="form" data-form="vincular">${r.contas.map((c, i) => { const op = S.contas.filter(x => x.tipo === c.tipo && !usadas.has(x.id) && !x.id.startsWith('dinheiro')), sug = op.find(x => N.semAcento(x.nome).toLowerCase().includes(N.semAcento(banco).toLowerCase())); return `<label>${c.tipo === 'cartao' ? 'Cartão' : 'Conta'}: ${e(c.nome)}${c.final ? ', final ' + e(c.final) : ''}<select name="c${i}"><option value="nova">Adicionar como nova</option>${op.map(x => `<option value="${e(x.id)}" ${x === sug ? 'selected' : ''}>É a mesma que ${e(x.nome)}</option>`).join('')}<option value="fora">Não trazer</option></select></label>`; }).join('')}<button class="bt forte">Trazer lançamentos</button></form>`));
     return false;
   }
   function enviarVinculo(f) {
@@ -402,6 +430,7 @@
       if (esc[i] === 'fora') return;
       let k = contaDe(esc[i]);
       if (!k) { const mesmas = r.contas.filter(x => x.tipo === c.tipo).length > 1; k = { id: N.novoId(), tipo: c.tipo, banco, nome: `${banco} ${c.tipo === 'cartao' ? 'cartão' : 'conta'}${mesmas && c.final ? ' ' + c.final : ''}` }; S.contas.push(k); }
+      if (r.dono) k.titular = r.dono;
       mapa[c.id] = k.id;
     });
     S.conexoes.push({ id: itemId, banco, mapa, titular: r.dono, ultima: null }); pendenteCon = null; salvarGeral(); ui.tela = 'inicio';
@@ -453,15 +482,18 @@
   function confirmar(t, txt, bt, fn) { aoConfirmar = fn; abrir(t, `<p>${e(txt)}</p><div class="linha-bt"><button class="bt perigo" data-acao="confirmado">${e(bt)}</button><button class="bt" data-acao="fechar">Cancelar</button></div>`); }
 
   // ---------- Ações ----------
+  function trocarPessoa(id) { ui.pessoa = id; ui.conta = ''; ui.limite = 80; try { localStorage.setItem('financas-pessoa', id); } catch (x) { /* ok */ } desenhar(); }
   const ACOES = {
     ir(b) { ui.tela = b.dataset.tela; ui.cat = ''; ui.busca = ''; ui.conta = ''; ui.limite = 80; desenhar(); scrollTo(0, 0); $('#tela').focus({ preventScroll: true }); },
     mes(b) { ui.mes = N.somaMes(ui.mes, +b.dataset.n); ui.busca = ''; ui.limite = 80; desenhar(); },
     olho() { ui.oculto = !ui.oculto; try { localStorage.setItem('financas-oculto', ui.oculto ? '1' : '0'); } catch (x) { /* ok */ } desenhar(); },
+    pessoa(b) { trocarPessoa(b.dataset.id); const n = [...document.querySelectorAll('.pessoas button')].find(x => x.dataset.id === b.dataset.id); if (n) n.focus({ preventScroll: true }); },
+    'editar-pessoa'(b) { formPessoa(S.titulares.find(t => t.id === b.dataset.id)); },
     'ver-cat'(b) { ui.tela = 'gastos'; ui.cat = b.dataset.cat; ui.limite = 80; desenhar(); scrollTo(0, 0); },
     'mais-linhas'() { ui.limite += 150; $('#lista').innerHTML = listaTx(); },
     novo: formNovo, fechar, limites: formLimites, renda: formRenda, conectar: formConectar,
     chaves(b) { formChaves(S.titulares.find(t => t.id === b.dataset.id)); },
-    'tirar-chaves'(b) { const t = S.titulares.find(x => x.id === b.dataset.id), n = S.conexoes.filter(c => c.titular === t.id).length; confirmar('Remover chaves', `O Finora apaga as chaves de ${t.nome}${n ? ` e para de buscar ${n} banco${n > 1 ? 's' : ''}` : ''}. Os lançamentos que já vieram continuam aqui.`, 'Remover', () => { S.titulares = S.titulares.filter(x => x.id !== t.id); S.conexoes = S.conexoes.filter(c => c.titular !== t.id); salvarGeral(); recado('Chaves removidas.'); desenhar(); }); },
+    'tirar-chaves'(b) { const t = S.titulares.find(x => x.id === b.dataset.id), n = S.conexoes.filter(c => c.titular === t.id).length; confirmar('Remover chaves', `O Finora apaga as chaves de ${t.nome}${n ? ` e para de buscar ${n} banco${n > 1 ? 's' : ''}` : ''}. Os lançamentos que já vieram continuam aqui.`, 'Remover', () => { S.titulares = S.titulares.filter(x => x.id !== t.id); S.contas.concat(S.recorrentes, S.parcelamentos).forEach(x => { if (x.titular === t.id) x.titular = null; }); S.conexoes = S.conexoes.filter(c => c.titular !== t.id); salvarGeral(); recado('Chaves removidas.'); desenhar(); }); },
     editar(b) { const t = S.tx.find(x => x.id === b.dataset.id); if (t) formTx(t); },
     recorrente(b) { formRec(S.recorrentes.find(r => r.id === b.dataset.id), b.dataset.tipo); },
     parcela(b) { formParc(S.parcelamentos.find(r => r.id === b.dataset.id)); },
@@ -472,7 +504,7 @@
     'apagar-regra'(b) { S.regras.splice(+b.dataset.i, 1); salvarGeral(); desenhar(); },
     'apagar-cat'(b) { const id = b.dataset.id; S.categorias = S.categorias.filter(c => c.id !== id); S.regras = S.regras.filter(r => r.categoria !== id); delete S.limites[id]; const l = S.tx.filter(t => t.categoria === id); l.forEach(t => { delete t.catManual; t.categoria = N.classificar(S, t, contaDe(t.conta)); }); salvarTx(l); salvarGeral(); desenhar(); recado('Categoria apagada. Os lançamentos voltaram para a categoria automática.'); },
     'apagar-conta'(b) { const id = b.dataset.id, l = S.tx.filter(t => t.conta === id); confirmar('Apagar conta', `Vai apagar ${contaDe(id).nome} e ${l.length} lançamentos dela. Não dá para desfazer.`, 'Apagar', () => { S.tx = S.tx.filter(t => t.conta !== id); S.contas = S.contas.filter(c => c.id !== id); S.conexoes.forEach(c => Object.keys(c.mapa).forEach(k => { if (c.mapa[k] === id) delete c.mapa[k]; })); apagarTx(l); salvarGeral(); recado('Conta apagada.'); desenhar(); }); },
-    'sim-rec'(b) { const s = N.sugerirRecorrentes(S, hoje).find(x => x.chave === b.dataset.chave); if (s) { S.recorrentes.push({ id: N.novoId(), nome: s.nome, valor: s.valor, dia: s.dia, tipo: s.tipo, chave: s.chave }); salvarGeral(); desenhar(); recado(s.nome + ' entrou na previsão.'); } },
+    'sim-rec'(b) { const s = N.sugerirRecorrentes(V, hoje).find(x => x.chave === b.dataset.chave && (x.titular || '') === b.dataset.titular); if (s) { S.recorrentes.push({ id: N.novoId(), nome: s.nome, valor: s.valor, dia: s.dia, tipo: s.tipo, chave: s.chave, ...(s.titular ? { titular: s.titular } : {}) }); salvarGeral(); desenhar(); recado(s.nome + ' entrou na previsão.'); } },
     'nao-rec'(b) { S.naoRecorrentes.push(b.dataset.chave); salvarGeral(); desenhar(); },
     importar() { escolherArquivo('.ofx,.csv,.txt,.qfx', (a) => lerArquivo(a).catch(x => { console.error(x); recado('Não consegui ler este arquivo.'); })); },
     sincronizar() { sincronizar(false); },
@@ -501,6 +533,7 @@
     const a = ev.target;
     if (a.id === 'ver-senha') $('[name=senha]', a.form).type = a.checked ? 'text' : 'password';
     else if (a.id === 'f-conta') { ui.conta = a.value; $('#lista').innerHTML = listaTx(); }
+    else if (a.id === 'f-pessoa') trocarPessoa(a.value);
     else if (a.id === 'f-cat') { ui.cat = a.value; desenhar(); }
     else if (a.id === 'imp-conta') atualizarImportar(true); else if (a.id === 'imp-inv') atualizarImportar(false);
   });
