@@ -102,7 +102,8 @@ svg { width: 1.35rem; height: 1.35rem; fill: none; stroke: currentColor; stroke-
 
 .lista > li + li { border-top: 1px solid var(--linha); }
 .item { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .05rem 1rem; width: 100%; min-height: 3.5rem; align-content: center; padding: .6rem 0; border: 0; background: none; text-align: left; }
-.item.ic { grid-template-columns: 2.5rem minmax(0, 1fr) auto; column-gap: .85rem; }
+.item.ic { grid-template-columns: 2.5rem minmax(0, 1fr); column-gap: .85rem; }
+.ln { display: flex; justify-content: space-between; gap: .9rem; min-width: 0; align-items: baseline; } .ln > :first-child { flex: 1 1 0; min-width: 0; } .ln > :last-child { flex: none; max-width: 62%; } .ln > .v { max-width: none; }
 .item .chip { grid-row: 1 / 3; align-self: center; width: 2.5rem; height: 2.5rem; border-radius: .75rem; display: grid; place-items: center; color: var(--cor); background: color-mix(in srgb, var(--cor) 14%, transparent); } .chip svg { width: 1.25rem; height: 1.25rem; }
 button.item:hover .n { text-decoration: underline; text-underline-offset: .25em; }
 .item .n { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; } .item .v { text-align: right; white-space: nowrap; font-weight: 700; }
@@ -198,3 +199,5 @@ dialog .miolo { padding: .25rem 1.5rem 1.5rem; display: grid; gap: 1rem; } dialo
 body:not(.sem-menu) #instalar { bottom: calc(4.75rem + env(safe-area-inset-bottom)); } .com-convite #mais { visibility: hidden; } .com-convite #corpo { padding-bottom: 19rem; } .passos svg { vertical-align: -.3em; }
 .com-convite.sem-menu .login { padding-bottom: 13rem; }
 @media (min-width: 46.01rem) { body:not(.sem-menu) #instalar { left: 15rem; bottom: 1rem; } }
+
+@media (max-width: 46rem) { .ic .n { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-height: 1.3; overflow-wrap: anywhere; } }

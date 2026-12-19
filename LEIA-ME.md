@@ -1,6 +1,6 @@
 # Finora
 
-App de finanças para descobrir para onde o dinheiro vai. Versão 1.6.
+App de finanças para descobrir para onde o dinheiro vai. Versão 1.6.1.
 
 ## Testar no computador antes de publicar
 

@@ -65,10 +65,18 @@
 
   const semAcento = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '');
   // "chave" do lançamento: o nome do estabelecimento sem datas, números e prefixos do banco
+  const PREFIXO = /^(DEBITO|COMPRA)( (VISA|MASTERCARD|MASTER|MC|ELO|MAESTRO|ELECTRON|DEBITO|DEB|CREDITO|CARTAO|BRASIL|INTERNACIONAL|NO|DE|COM))+(?= [A-Z0-9])/;
+  const chaves = new Map(); // a mesma descrição aparece muitas vezes: guarda o resultado
   function chave(desc) {
+    const d = String(desc || ''); let k = chaves.get(d);
+    if (k === undefined) { if (chaves.size > 20000) chaves.clear(); chaves.set(d, k = calcularChave(d)); }
+    return k;
+  }
+  function calcularChave(desc) {
     return semAcento(desc).toUpperCase()
       .replace(/\bPARC(ELA)?\b\.?\s*\d{1,2}\s*(\/|DE)\s*\d{1,2}/g, ' ')
       .replace(/\b\d{1,2}\s*(\/|DE)\s*\d{1,2}(\s*\/\s*\d{2,4})?\b/g, ' ')
+      .replace(/\s+/g, ' ').trim().replace(PREFIXO, '').trim()
       .replace(/^(COMPRA (NO|COM|DE) (DEBITO|CARTAO|CREDITO)|COMPRA CARTAO DEB\w*|DEBITO AUTOMATICO|DEB\.? AUTOM\.?|PAGAMENTO EFETUADO|PAGAMENTO DE BOLETO( OUTROS BANCOS)?|TRANSFERENCIA ENVIADA( PELO PIX)?|TRANSFERENCIA RECEBIDA( PELO PIX)?|PIX (ENVIADO|RECEBIDO|QR CODE \w*)|PG ?\*|PAG ?\*|MP ?\*|MERCPAGO ?\*|EC ?\*|DL ?\*|EBN ?\*|HTM ?\*|PAGSEGURO ?\*)\s*[-:*]*\s*/, '')
       .replace(/[^A-Z ]+/g, ' ').replace(/\b(AGENCIA|CONTA|IP|LTDA|S A|SA|ME|EIRELI|BR|BRA|COM)\b/g, ' ')
       .replace(/\s+/g, ' ').trim().slice(0, 42);
@@ -142,7 +150,7 @@
   function classificar(S, tx, conta) {
     const k = semAcento(tx.desc).toUpperCase(), ch = chave(tx.desc);
     const cartao = conta && conta.tipo === 'cartao';
-    const regra = (S.regras || []).filter(r => r.chave && (ch === r.chave || (r.chave.length >= 4 && ch.includes(r.chave))))
+    const regra = (S.regras || []).filter(r => { const k = r.chave && chave(r.chave); return k && (ch === k || (k.length >= 4 && ch.includes(k))); })
       .sort((a, b) => b.chave.length - a.chave.length)[0];
     if (regra) return regra.categoria;
     const nomes = semAcento([S.config && S.config.nome].concat((S.titulares || []).map(t => t.nome)).filter(Boolean).join(',')).toUpperCase().split(/[,;]/).map(n => n.replace(/\s+/g, ' ').trim());
@@ -372,7 +380,7 @@
     const ch = chave(t.desc);
     return (S.recorrentes || []).find(r => {
       if (r.titular && donoDaConta(S, t.conta) !== r.titular) return false;
-      const k = r.chave || chave(r.nome);
+      const k = chave(r.chave || r.nome);
       return k && (ch === k || (k.length >= 4 && ch.includes(k)));
     }) || null;
   }
@@ -458,7 +466,9 @@
     if (t.nome) return t.nome;
     const pix = /^transfer[eê]ncia (enviada|recebida)(?: pelo pix)?\s*-\s*([^-•]+)/i.exec(t.desc) || /^pix (enviado|recebido)(?: para| de)?\s*[-:]?\s+([^\d•-]{4,})/i.exec(t.desc);
     if (pix) return (/^env/i.test(pix[1]) ? 'Pix para ' : 'Pix de ') + titulo(pix[2].trim());
-    return t.desc.replace(/\s*\*+\s*/g, ' ').replace(/\s*[-–]?\s*\(?\bparc(ela)?\b\.?\s*\d{1,2}\s*(\/|de)\s*\d{1,2}\)?/ig, '').replace(/\s+\d{1,2}\/\d{1,2}\s*$/, '').trim() || t.desc;
+    // "DEBITO VISA ELECTRON BRASIL 06/12 PADARIA" vira "PADARIA"
+    const limpo = t.desc.replace(/^\s*(d[eé]bito|compra)((\s+|\s*-\s*)(visa|mastercard|master|mc|elo|maestro|electron|d[eé]bito|deb|cr[eé]dito|cart[aã]o|brasil|internacional|no|de|com)\b)+[\s:-]*/i, '').replace(/^\d{1,2}\/\d{1,2}(\/\d{2,4})?\s+/, '').replace(/\s+/g, ' ').trim() || t.desc;
+    return limpo.replace(/\s*\*+\s*/g, ' ').replace(/\s*[-–]?\s*\(?\bparc(ela)?\b\.?\s*\d{1,2}\s*(\/|de)\s*\d{1,2}\)?/ig, '').replace(/\s+\d{1,2}\/\d{1,2}\s*$/, '').trim() || t.desc;
   }
 
   // ---------- Recorrentes ----------
@@ -475,7 +485,7 @@
     }
     const out = [];
     for (const { k, d, l } of mapa.values()) {
-      if ((S.naoRecorrentes || []).includes(k) || recorrenteDe(S, l[0])) continue;
+      if ((S.naoRecorrentes || []).some(n => chave(n) === k) || recorrenteDe(S, l[0])) continue;
       const meses = new Set(l.map(t => t.data.slice(0, 7)));
       const conhecido = STREAMINGS.test(k) || l.some(t => t.categoria === 'assinaturas');
       const cat = ix.cats.get(l[l.length - 1].categoria) || {};

@@ -152,13 +152,19 @@
     return V.tx.filter(t => (b || N.mesDe(V, t, ix) === ui.mes) && (!ui.cat || t.categoria === ui.cat) && (!ui.conta || t.conta === ui.conta) && (!b || N.semAcento(t.desc + ' ' + (t.nome || '') + ' ' + N.categoria(S, t.categoria).nome).toLowerCase().includes(b)))
       .sort((a, c) => c.data.localeCompare(a.data) || a.id.localeCompare(c.id));
   }
+  // Na lista, a inicial já diz de quem é: tira o nome da pessoa e o número da conta
+  function contaCurta(c) {
+    if (!c) return '';
+    const nomes = S.titulares.flatMap(t => N.semAcento(t.nome).toLowerCase().split(/\s+/)).filter(x => x.length > 2);
+    return c.nome.split(/\s+/).filter(p => !nomes.includes(N.semAcento(p).toLowerCase()) && !/^\d{4}$/.test(p)).join(' ').replace(/ de$/i, '') || c.nome;
+  }
   function listaTx() {
     const l = filtrados(); if (!l.length) return `<p class="fraca" style="padding:1.5rem 0">Nenhum lançamento ${ui.busca || ui.cat || ui.conta ? 'com esse filtro' : 'neste mês'}.</p>`;
     let d = '', h = `<p class="pequena fraca" style="padding-top:.75rem">${l.length} lançamento${l.length > 1 ? 's' : ''}${ui.busca ? ', em todos os meses' : ''}</p><ul class="lista">`;
     for (const t of l.slice(0, ui.limite)) {
       if (t.data !== d) { d = t.data; h += `</ul><h3 class="dia-t">${d === hoje ? 'Hoje' : new Date(d + 'T12:00').toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long', year: ui.busca ? 'numeric' : undefined })}</h3><ul class="lista">`; }
       const c = contaDe(t.conta);
-      h += `<li><button class="item ic ${t.ignorar ? 'riscado' : ''}" data-acao="editar" data-id="${e(t.id)}">${chip(t)}<span class="n">${e(N.titulo(N.nomeLimpo(t)))}</span><span class="v ${t.valor > 0 ? 'bom' : ''}">${t.valor > 0 ? '+' : '−'} ${R(Math.abs(t.valor))}</span><small class="${t.categoria === 'outros' ? 'aviso' : ''}">${e(N.categoria(S, t.categoria).nome)}${t.parcela ? `, parcela ${t.parcela.n} de ${t.parcela.total}` : ''}</small><small>${varias() && !V.pessoa ? avatar(N.donoDaConta(S, t.conta), 'mini') : ''}${e(c ? c.nome : '')}${t.pendente ? ', pendente' : ''}</small></button></li>`;
+      h += `<li><button class="item ic ${t.ignorar ? 'riscado' : ''}" data-acao="editar" data-id="${e(t.id)}">${chip(t)}<span class="ln"><span class="n">${e(N.titulo(N.nomeLimpo(t)))}</span><span class="v ${t.valor > 0 ? 'bom' : ''}">${t.valor > 0 ? '+' : '−'} ${R(Math.abs(t.valor))}</span></span><span class="ln"><small class="${t.categoria === 'outros' ? 'aviso' : ''}">${t.parcela ? `Parcela ${t.parcela.n}/${t.parcela.total}, ` : ''}${e(N.categoria(S, t.categoria).nome)}</small><small>${varias() && !V.pessoa ? avatar(N.donoDaConta(S, t.conta), 'mini') : ''}${e(contaCurta(c))}${t.pendente ? ', pendente' : ''}</small></span></button></li>`;
     }
     return h + '</ul>' + (l.length > ui.limite ? '<button class="bt" data-acao="mais-linhas" style="margin-top:1rem">Mostrar mais</button>' : '');
   }

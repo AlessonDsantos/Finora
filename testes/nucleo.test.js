@@ -109,3 +109,11 @@ test('a mesma assinatura das duas pessoas vira duas sugestões', () => {
   const s = N.sugerirRecorrentes(S, '2026-12-19'); assert.deepEqual(s.map(x => x.titular).sort(), ['J', 'M']);
   S.recorrentes = s.map((x, k) => ({ id: 'r' + k, ...x })); assert.equal(N.resumo(S, '2026-12').grupos.assinaturas, 47.8); assert.equal(N.aVencer(S, '2026-12-19').length, 0); assert.equal(N.visao(S, 'M').recorrentes.length, 1);
 });
+test('nome do gasto sem o prefixo do banco, e regra antiga continua valendo', () => {
+  const nm = (d) => N.nomeLimpo({ desc: d });
+  assert.equal(nm('DEBITO VISA ELECTRON BRASIL   06/12 PADARIA REAL'), 'PADARIA REAL'); assert.equal(nm('Compra no débito - Mercado Bom'), 'Mercado Bom'); assert.equal(nm('COMPRA CARTAO DEB MC 05/12 LOJA X'), 'LOJA X');
+  assert.equal(nm('DEBORA MODAS'), 'DEBORA MODAS'); assert.equal(nm('PIX ENVIADO     JOSE LIMA'), 'Pix para Jose Lima'); assert.equal(nm('DEBITO VISA'), 'DEBITO VISA');
+  assert.equal(N.chave('DEBITO VISA ELECTRON BRASIL 06/12 PADARIA REAL'), 'PADARIA REAL');
+  const S = base({ regras: [{ chave: 'DEBITO VISA ELECTRON BRASIL PADARIA REAL', categoria: 'lazer' }] });
+  assert.equal(N.classificar(S, { desc: 'DEBITO VISA ELECTRON BRASIL 09/12 PADARIA REAL', valor: -5 }, S.contas[0]), 'lazer');
+});
