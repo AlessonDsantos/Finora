@@ -204,6 +204,7 @@
         <label>Compras à vista no cartão contam<select name="modoCartao"><option value="compra">no mês da compra</option><option value="fatura" ${c.modoCartao === 'fatura' ? 'selected' : ''}>no mês em que a fatura vence</option></select></label><div><button class="bt forte">Salvar</button></div></form></div></section>
       <section class="folha ajuste"><header><h2>Categorias</h2><p class="fraca">Crie só se as prontas não servirem.</p></header><div class="corpo">${S.categorias.length ? `<ul class="lista">${S.categorias.map(x => `<li><div class="item"><span class="n">${e(x.nome)}</span><button class="bt perigo" data-acao="apagar-cat" data-id="${e(x.id)}">Apagar</button><small>${N.GRUPOS[x.grupo]}</small></div></li>`).join('')}</ul>` : ''}<form class="form" data-form="categoria"><div class="par"><label>Nome<input name="nome" required maxlength="40"></label><label>Entra em<select name="grupo"><option value="dia">Dia a dia</option><option value="fixas">Contas fixas</option><option value="assinaturas">Assinaturas</option></select></label></div><div><button class="bt">Criar categoria</button></div></form>
         ${S.regras.length ? `<details><summary>${S.regras.length} regra${S.regras.length > 1 ? 's' : ''} que o app aprendeu com você</summary><ul class="lista">${S.regras.map((x, i) => `<li><div class="item"><span class="n">${e(N.titulo(x.chave))}</span><button class="bt" data-acao="apagar-regra" data-i="${i}">Esquecer</button><small>${e(N.categoria(S, x.categoria).nome)}</small></div></li>`).join('')}</ul></details>` : ''}</div></section>
+      ${instalado() ? '' : '<section class="folha ajuste"><header><h2>Instalar</h2><p class="fraca">O Finora vira um ícone no celular ou no computador e abre em tela cheia.</p></header><div class="corpo"><div><button class="bt" data-acao="instalar">Instalar neste aparelho</button></div></div></section>'}
       <section class="folha ajuste"><header><h2>Seus dados</h2><p class="fraca">${loja.tipo === 'nuvem' ? `Guardados na nuvem, como ${e(usuario && usuario.email)}. Outros usuários não veem seus dados, mas quem administra este Finora tem acesso ao banco de dados.` : 'Guardados só neste navegador. Se limpar o histórico dele, perde tudo: baixe uma cópia.'}</p></header><div class="corpo"><div class="linha-bt"><button class="bt" data-acao="backup">Baixar cópia</button><button class="bt" data-acao="restaurar">Restaurar cópia</button><button class="bt" data-acao="csv">Baixar planilha CSV</button><button class="bt" data-acao="exemplo" ${loja.tipo === 'exemplo' ? 'disabled' : ''}>Ver exemplo</button><button class="bt perigo" data-acao="limpar">Apagar tudo</button>${usuario ? '<button class="bt" data-acao="sair">Sair da conta</button>' : ''}</div></div></section></div>`;
   }
 
@@ -540,6 +541,29 @@
   $('#janela').addEventListener('click', (ev) => { if (ev.target === ev.currentTarget) fechar(); });
   addEventListener('dragover', ev => ev.preventDefault());
   addEventListener('drop', ev => { ev.preventDefault(); const a = ev.dataTransfer.files[0]; if (a && S) lerArquivo(a).catch(() => recado('Não consegui ler este arquivo.')); });
+
+  // ---------- Instalar no aparelho ----------
+  const UA = navigator.userAgent, ehIOS = /iPhone|iPad|iPod/.test(UA) || (/Macintosh/.test(UA) && navigator.maxTouchPoints > 1), ehAndroid = /Android/.test(UA);
+  const instalado = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+  let convite = null; // o Android e o computador entregam este convite; o iPhone não tem, lá a pessoa adiciona pelo menu
+  const COMPARTILHAR = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3M8 7l4-4 4 4M7 11H5v10h14V11h-2"/></svg>';
+  const passosIOS = () => `<ol class="passos"><li>Toque em <b>Compartilhar</b> ${COMPARTILHAR} no navegador. Se não aparecer, toque antes nos três pontos.</li><li>Escolha <b>Adicionar à Tela de Início</b>.</li><li>Toque em <b>Adicionar</b>.</li></ol>`;
+  function adiado() { try { return Date.now() < +localStorage.getItem('financas-instalar-depois'); } catch (x) { return false; } }
+  function mostrarInstalar() {
+    const el = $('#instalar'), ve = !instalado() && !adiado() && (ehIOS || (ehAndroid && !!convite));
+    el.hidden = !ve; document.body.classList.toggle('com-convite', ve);
+    if (ve) el.innerHTML = `<img src="icons/icone-192.png" alt="" width="48" height="48"><div><b>Instale o Finora no celular</b><p>Abre em tela cheia, direto da tela inicial.</p></div><div class="linha-bt"><button class="bt" data-acao="instalar-depois">Agora não</button><button class="bt forte" data-acao="instalar">${ehIOS ? 'Ver como' : 'Instalar'}</button></div>`;
+  }
+  Object.assign(ACOES, {
+    async instalar() {
+      if (convite) { const c = convite; convite = null; c.prompt(); const r = await c.userChoice; if (r.outcome !== 'accepted') ACOES['instalar-depois'](); else mostrarInstalar(); return; }
+      abrir('Instalar o Finora', ehIOS ? passosIOS() : `<p>${ehAndroid ? 'Abra o menu do navegador (três pontos) e escolha “Instalar app” ou “Adicionar à tela inicial”.' : 'No Chrome ou no Edge, clique no ícone de instalar que aparece na barra de endereço.'}</p><p class="fraca">Se a opção não aparecer, o Finora já pode estar instalado neste aparelho.</p>`);
+    },
+    'instalar-depois'() { try { localStorage.setItem('financas-instalar-depois', Date.now() + 7 * 864e5); } catch (x) { /* ok */ } $('#instalar').hidden = true; document.body.classList.remove('com-convite'); }
+  });
+  addEventListener('beforeinstallprompt', ev => { ev.preventDefault(); convite = ev; mostrarInstalar(); });
+  addEventListener('appinstalled', () => { convite = null; $('#instalar').hidden = true; document.body.classList.remove('com-convite'); recado('Finora instalado. Abra pelo ícone na tela inicial.'); });
+  mostrarInstalar();
 
   // ---------- Começo ----------
   function receber(novo, doServidor) {

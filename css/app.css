@@ -190,3 +190,11 @@ dialog .miolo { padding: .25rem 1.5rem 1.5rem; display: grid; gap: 1rem; } dialo
 .pessoa-sel { margin-right: .5rem; } .pessoa-sel select { margin: 0; } .duas.uma { grid-template-columns: minmax(0, 1fr); }
 @media (max-width: 46rem) { .topo { flex-wrap: wrap; } .pessoas, .pessoa-sel { order: 3; width: 100%; margin: .35rem 0 0; } .pessoas button { flex: 1 1 auto; padding: 0 .5rem; } }
 @media (prefers-color-scheme: dark) { .pessoas button[aria-pressed=true] { background: var(--marca-2); } [aria-pressed=true] .duo .av { box-shadow: 0 0 0 2px var(--marca-2); } }
+
+/* Convite para instalar */
+#instalar { position: fixed; z-index: 4; left: .75rem; right: .75rem; bottom: calc(.75rem + env(safe-area-inset-bottom)); max-width: 30rem; margin-inline: auto; background: var(--papel); border: 1px solid var(--linha); border-radius: 1.1rem; padding: 1rem; display: grid; grid-template-columns: 3rem minmax(0, 1fr); gap: .9rem; align-items: center; box-shadow: 0 10px 34px rgb(5 28 21 / .3); }
+#instalar img { border-radius: .75rem; display: block; } #instalar b { font-family: var(--display); } #instalar p { color: var(--fraca); font-size: .95rem; }
+#instalar .linha-bt { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; }
+body:not(.sem-menu) #instalar { bottom: calc(4.75rem + env(safe-area-inset-bottom)); } .com-convite #mais { visibility: hidden; } .com-convite #corpo { padding-bottom: 19rem; } .passos svg { vertical-align: -.3em; }
+.com-convite.sem-menu .login { padding-bottom: 13rem; }
+@media (min-width: 46.01rem) { body:not(.sem-menu) #instalar { left: 15rem; bottom: 1rem; } }
