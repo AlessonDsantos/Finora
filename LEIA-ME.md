@@ -62,6 +62,13 @@ Quem administra o Firebase consegue ver os lançamentos de todos os usuários pe
 - Transferência entre suas contas e dinheiro guardado não são gasto.
 - "Ainda dá para gastar" = renda − o que saiu − o que foi guardado − o que ainda vai vencer no mês.
 
+## Onde dá para economizar
+
+- Usa até 3 meses completos antes do atual; mês que começou pela metade fica fora.
+- Sugere corte só em delivery, restaurantes, lazer, compras, transporte, mercado, juros e tarifas. A parte sugerida de cada um está em `CORTES`, em `js/nucleo.js`.
+- Cartão, assinaturas e Pix para pessoas recebem dicas, sem valor somado na economia.
+- O cálculo é por regras, no aparelho. Nenhum dado vai para serviço de inteligência artificial.
+
 ## Teto, limites, reserva e avisos
 
 - Teto geral soma todos os gastos do mês. Limites são por categoria, quantas você quiser. Valem para a casa toda.

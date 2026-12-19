@@ -154,7 +154,7 @@
     const motivos = N.diagnostico(V, ui.mes, hoje, R).slice(0, 5);
     const maior = Object.entries(G).sort((a, b) => r.grupos[b[0]] - r.grupos[a[0]])[0];
     const esq = `${fluxo(r, tinha, res)}
-      <section class="folha motivo"><h2>Por que ${positivo && !atual ? 'sobrou só isso' : 'não sobra'}</h2>${motivos.length ? `<ul class="motivos">${motivos.map(m => `<li class="${m.tipo}">${e(m.txt)}${m.cat ? `<button class="texto" data-acao="ver-cat" data-cat="${e(m.cat)}">Ver lançamentos</button>` : ''}</li>`).join('')}</ul>` : '<p class="fraca">Nada fora do normal neste mês. Com mais meses de lançamentos, a comparação fica melhor.</p>'}</section>`;
+      <section class="folha motivo"><h2>Por que ${positivo && !atual ? 'sobrou só isso' : 'não sobra'}</h2>${motivos.length ? `<ul class="motivos">${motivos.map(m => `<li class="${m.tipo}">${e(m.txt)}${m.cat ? `<button class="texto" data-acao="ver-cat" data-cat="${e(m.cat)}">Ver lançamentos</button>` : ''}</li>`).join('')}</ul>` : '<p class="fraca">Nada fora do normal neste mês. Com mais meses de lançamentos, a comparação fica melhor.</p>'}<div class="mais-analise"><button class="bt" data-acao="analise">Ver onde dá para economizar</button><small class="fraca">Análise de até 3 meses, com dicas.</small></div></section>`;
     let dir = '', lado = `<div class="lado par-n"><div><p>Entrou</p><b>${R(r.entrou)}</b></div><div><p>Saiu</p><b>${R(r.saiu)}</b></div>${trocas.map(([id, v]) => `<div><p>${v > 0 ? 'De' : 'Para'} ${e(nomeP(id))}</p><b>${R(Math.abs(v))}</b></div>`).join('')}${r.guardado > 0 ? `<div><p>Guardado</p><b>${R(r.guardado)}</b></div>` : ''}</div>`;
     if (!V.pessoa) dir += blocoLimites();
     if (atual) {
@@ -285,6 +285,17 @@
     abrir('Teto e limites', `<form class="form" data-form="limites">${campoV('teto', 'Teto geral do mês', +S.config.teto || 0, ' ')}<p class="fraca pequena" style="margin-top:-.6rem">Soma todos os gastos: contas fixas, parcelas, assinaturas e dia a dia.${ant.length ? ` Sua média é ${R(N.soma(ant, x => x.saiu) / n)}.` : ''}</p>
       <div><h3>Limites por categoria</h3>${top.length ? `<p class="fraca pequena">Sua média: ${top.map(([c, v]) => `${e(N.categoria(S, c).nome)} ${R(v)}`).join(', ')}.</p>` : ''}</div>
       <div id="limites" class="form">${(l.length ? l : [['', 0]]).map(([c, v]) => linhaLimite(c, v)).join('')}</div><div><button type="button" class="bt" data-acao="mais-limite">Adicionar categoria</button></div><p class="fraca pequena">O app avisa em 80% e quando o limite é atingido.</p><button class="bt forte">Salvar</button></form>`);
+  }
+  function verAnalise() {
+    const a = N.analise(V, hoje, R), nm = (m) => new Date(m + '-15T12:00').toLocaleDateString('pt-BR', { month: 'long' }), i = (v) => R(Math.round(v)).replace(/,00$/, '');
+    if (!a.meses.length) return abrir('Onde dá para economizar', '<p>Ainda não há um mês completo de lançamentos para analisar.</p><p class="fraca">Conecte o banco ou importe os extratos dos últimos meses. Com três meses, a análise fica mais certa.</p>');
+    const lista = a.meses.map(nm), ate = lista.length > 1 ? lista.slice(0, -1).join(', ') + ' e ' + lista[lista.length - 1] : lista[0], media = lista.length > 1 ? 'em média ' : '';
+    const conta = a.falta > 0 ? (a.total >= a.falta ? `Você gastou ${media}${i(a.falta)} a mais do que entrou por mês. Seguindo estas dicas, a conta fecha.` : `Você gastou ${media}${i(a.falta)} a mais do que entrou por mês. Só estas dicas não fecham a conta: ainda faltam ${i(a.falta - a.total)}, e isso depende das contas fixas, das parcelas ou da renda.`) : `Entraram ${media}${i(a.entrou)} e saíram ${i(a.saiu)} por mês.`;
+    abrir('Onde dá para economizar', `<p class="fraca pequena">Com base em ${e(ate)}${V.pessoa ? ', só de ' + e(nomeP(V.pessoa)) : ''}. ${a.meses.length < 3 ? 'São os meses completos que o app tem. ' : ''}</p>
+      ${a.total ? `<div class="economia"><b>Até ${i(a.total)} por mês</b><span>${i(a.total * 12)} em um ano</span></div>` : ''}<p>${a.entrou || a.saiu ? conta : ''}</p>
+      ${a.semCategoria > 0.15 ? `<p class="aviso"><b>${Math.round(a.semCategoria * 100)}% dos gastos estão sem categoria.</b> Classifique para a análise ficar mais certa.</p>` : ''}
+      ${a.dicas.length ? `<div class="dicas">${a.dicas.map((d, k) => { const lim = +S.limites[d.cat] || 0; return `<details ${k ? '' : 'open'}><summary><b>${e(d.nome)}</b>${d.economia ? `<span class="bom">− ${i(d.economia)}</span>` : ''}</summary><p>${e(d.txt)}</p><ul>${d.como.map(c => `<li>${e(c)}</li>`).join('')}</ul><div class="linha-bt">${d.limite && !V.pessoa ? (lim && lim <= d.limite ? `<span class="fraca pequena">Você já tem limite de ${i(lim)}.</span>` : `<button class="bt" data-acao="limitar" data-cat="${e(d.cat)}" data-valor="${d.limite}">${lim ? 'Baixar o limite para' : 'Criar limite de'} ${i(d.limite)}</button>`) : ''}${d.cat ? `<button class="texto" data-acao="ver-cat-analise" data-cat="${e(d.cat)}">Ver lançamentos</button>` : ''}</div></details>`; }).join('')}</div>` : '<p>Nenhum gasto se destaca como fácil de cortar.</p>'}
+      <p class="fraca pequena">São estimativas pelas suas médias. Saúde, educação e doações ficam fora das sugestões. O cálculo é feito neste aparelho.</p>`);
   }
   function formReserva() {
     const v = N.reserva(S, hoje.slice(0, 7));
@@ -574,6 +585,9 @@
     'mais-limite'() { $('#limites').insertAdjacentHTML('beforeend', linhaLimite('', 0)); $('#limites .lim:last-child select').focus(); },
     'tirar-limite'(b) { b.closest('.lim').remove(); },
     'mais-linhas'() { ui.limite += 150; $('#lista').innerHTML = listaTx(); },
+    analise: verAnalise,
+    limitar(b) { const c = b.dataset.cat, v = +b.dataset.valor; S.limites[c] = v; salvarGeral(); recado(`Limite de ${N.categoria(S, c).nome}: ${R(v)} por mês.`); b.outerHTML = `<span class="bom"><b>Limite de ${R(v)} criado.</b></span>`; desenhar(); $('#janela').addEventListener('close', () => setTimeout(() => convidarAvisos(true).catch(x => console.warn(x.message))), { once: true }); },
+    'ver-cat-analise'(b) { fechar(); ui.mes = N.somaMes(hoje.slice(0, 7), -1); ACOES['ver-cat'](b); },
     novo: formNovo, fechar, limites: formLimites, renda: formRenda, conectar: formConectar,
     chaves(b) { formChaves(S.titulares.find(t => t.id === b.dataset.id)); },
     'tirar-chaves'(b) { const t = S.titulares.find(x => x.id === b.dataset.id), n = S.conexoes.filter(c => c.titular === t.id).length; confirmar('Remover chaves', `O Finora apaga as chaves de ${t.nome}${n ? ` e para de buscar ${n} banco${n > 1 ? 's' : ''}` : ''}. Os lançamentos que já vieram continuam aqui.`, 'Remover', () => { S.titulares = S.titulares.filter(x => x.id !== t.id); S.contas.concat(S.recorrentes, S.parcelamentos).forEach(x => { if (x.titular === t.id) x.titular = null; }); S.conexoes = S.conexoes.filter(c => c.titular !== t.id); salvarGeral(); recado('Chaves removidas.'); desenhar(); }); },

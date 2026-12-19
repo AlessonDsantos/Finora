@@ -139,3 +139,13 @@ test('composição soma igual ao resumo', () => {
   for (const g of Object.keys(r.grupos)) assert.equal(N.soma(c[g], x => x.valor), r.grupos[g], g);
   assert.equal(c.entrou[0].valor, 4000); assert.deepEqual([c.dia[0].nome, c.dia[0].vezes], ['Delivery', 2]);
 });
+test('análise: só meses completos, economia pela quantidade e sem cortar o que não deve', () => {
+  const l = [tx('b', '2026-09-20', -999, 'IFOOD', 'delivery')];
+  for (const m of ['2026-10', '2026-11']) { l.push(tx('b', m + '-05', 2000, 'SALARIO', 'salario'), tx('b', m + '-06', -700, 'IGREJA', 'doacoes'), tx('b', m + '-07', -500, 'DROGARIA', 'saude'), tx('b', m + '-08', -6, 'TARIFA', 'tarifas'), tx('b', m + '-09', -1390, 'PIX PARA MIM', 'transferencia')); for (let i = 1; i <= 10; i++) l.push(tx('b', m + '-' + (10 + i), -40, 'IFOOD', 'delivery')); }
+  l.push(tx('b', '2026-12-02', -5000, 'IFOOD', 'delivery'));
+  const a = N.analise(base({ tx: l }), '2026-12-19');
+  assert.deepEqual(a.meses, ['2026-10', '2026-11']); assert.deepEqual(a.dicas.map(d => [d.id, d.economia]), [['delivery', 120], ['tarifas', 6]]);
+  assert.equal(a.dicas[0].limite, 280); assert.equal(a.total, 126); assert.equal(a.saiu, 1606);
+  assert.match(a.dicas[0].txt, /10 pedidos .* 3 pedidos a menos/);
+  assert.equal(N.analise(base({ tx: [] }), '2026-12-19').dicas.length, 0);
+});
