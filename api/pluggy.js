@@ -34,10 +34,20 @@ async function conferirLogin(req) {
 
 async function apiKey(nova) {
   if (!nova && chave && Date.now() < chaveAte) return chave;
-  const { PLUGGY_CLIENT_ID: clientId, PLUGGY_CLIENT_SECRET: clientSecret } = process.env;
+  const clientId = (process.env.PLUGGY_CLIENT_ID || '').trim(), clientSecret = (process.env.PLUGGY_CLIENT_SECRET || '').trim();
   if (!clientId || !clientSecret) throw new Erro(500, 'Faltam PLUGGY_CLIENT_ID ou PLUGGY_CLIENT_SECRET nas variáveis da Vercel.');
-  const r = await fetch(PLUGGY + '/auth', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ clientId, clientSecret }) });
-  if (!r.ok) throw new Erro(502, 'A Pluggy recusou as chaves. Confira PLUGGY_CLIENT_ID e PLUGGY_CLIENT_SECRET na Vercel.');
+  const entrar = () => fetch(PLUGGY + '/auth', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ clientId, clientSecret }) });
+  let r = await entrar();
+  if (r.status === 429 || r.status >= 500) { await new Promise(ok => setTimeout(ok, 1200)); r = await entrar(); } // falha passageira: tenta mais uma vez
+  if (!r.ok) {
+    const motivo = (await r.json().catch(() => ({}))).codeDescription || '';
+    console.error('Pluggy /auth recusou:', r.status, motivo); // nunca registra as chaves
+    if (motivo === 'CLIENT_SECRET_EXPIRED') throw new Erro(502, 'O Client Secret venceu. Gere outro no Meu Pluggy, troque PLUGGY_CLIENT_SECRET na Vercel e faça um redeploy.');
+    if (motivo === 'CLIENT_DISABLED') throw new Erro(502, 'Seu acesso à API está desativado. Ative em Acesso à API, no Meu Pluggy.');
+    if (motivo === 'CLIENT_IP_NOT_ALLOWED') throw new Erro(502, 'O Meu Pluggy está limitando o acesso por endereço IP. Retire esse limite nas configurações da API.');
+    if (r.status === 400 || r.status === 401 || r.status === 403) throw new Erro(502, 'As chaves da Vercel não valem mais ou estão erradas. Se você gerou uma chave nova no Meu Pluggy, troque PLUGGY_CLIENT_ID e PLUGGY_CLIENT_SECRET e faça um redeploy.');
+    throw new Erro(502, `A Pluggy está fora do ar ou ocupada (erro ${r.status}). Suas chaves não são o problema. Tente de novo em alguns minutos.`);
+  }
   chave = (await r.json()).apiKey; chaveAte = Date.now() + 100 * 6e4; // vale 2 horas
   return chave;
 }

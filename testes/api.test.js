@@ -7,11 +7,11 @@ Object.assign(process.env, { FIREBASE_PROJECT_ID: 'proj', EMAIL_PERMITIDO: 'eu@x
 const b = (o) => Buffer.from(JSON.stringify(o)).toString('base64url'), agora = Math.floor(Date.now() / 1000);
 const token = (x, alg) => { const t = b({ alg: alg || 'RS256', kid: 'k1' }) + '.' + b({ aud: 'proj', iss: 'https://securetoken.google.com/proj', sub: 'u', iat: agora - 5, exp: agora + 999, email: 'eu@x.com', email_verified: true, ...x }); return t + '.' + crypto.sign('RSA-SHA256', Buffer.from(t), k).toString('base64url'); };
 const ID = '11111111-2222-3333-4444-555555555555';
-let chamadas = [];
+let chamadas = [], auth = [];
 global.fetch = async (u) => {
   chamadas.push(u); const ok = (j) => ({ ok: true, status: 200, json: async () => j });
   if (u.includes('googleapis')) return ok({ k1: c });
-  if (u.endsWith('/auth')) return ok({ apiKey: 'z' });
+  if (u.endsWith('/auth')) { const a = auth.shift(); return a ? { ok: false, status: a[0], json: async () => ({ codeDescription: a[1] }) } : ok({ apiKey: 'z' }); }
   if (u.includes('/items/')) return ok({ status: 'UPDATED', connector: { name: 'MeuPluggy' }, lastUpdatedAt: '2026-12-19T10:00:00Z' });
   if (u.includes('/accounts')) return ok({ results: [{ id: ID, type: 'CREDIT', name: 'Cartão', number: '1234567812349876', balance: 10, taxNumber: '123', owner: 'X', creditData: { balanceCloseDate: '2026-12-03T00:00:00.000Z', balanceDueDate: '2026-12-10T00:00:00.000Z' } }] });
   return u.includes('after=') ? ok({ next: null, results: [{ id: 't2', date: '2026-12-02T01:30:00.000Z', amount: -30, description: 'Estorno' }] })
@@ -24,6 +24,13 @@ test('recusa login ausente, vencido, adulterado, de outro projeto ou de outro e-
   for (const t of ['', 'a.b.c', token({ exp: agora - 1 }), token({ aud: 'outro' }), token({}, 'none'), token({}).slice(0, -8) + 'AAAAAAAA']) assert.equal((await pedir({ acao: 'conexao', itemId: ID }, t)).s, 401);
   assert.equal((await pedir({}, token({ email: 'z@x.com' }))).s, 403); assert.equal((await pedir({}, token({ email_verified: false }))).s, 403);
   assert.ok(!chamadas.some(u => u.includes('pluggy.ai')), 'não chama a Pluggy sem login');
+});
+test('explica por que a Pluggy recusou e insiste em falha passageira', async () => {
+  const p = () => pedir({ acao: 'conexao', itemId: ID }, token());
+  auth = [[401, 'CLIENT_KEYS_UNAUTHORIZED']]; assert.match((await p()).j.erro, /não valem mais/);
+  auth = [[401, 'CLIENT_SECRET_EXPIRED']]; assert.match((await p()).j.erro, /venceu/);
+  auth = [[500, ''], [500, '']]; assert.match((await p()).j.erro, /fora do ar/);
+  auth = [[500, '']]; assert.equal((await p()).s, 200);
 });
 test('conexão devolve só o necessário', async () => {
   const r = await pedir({ acao: 'conexao', itemId: ID }, token()); assert.equal(r.s, 200);
