@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Finora</title>
+<meta name="description" content="Veja para onde seu dinheiro vai e por que não sobra.">
+<meta name="theme-color" content="#123c4a">
+<meta name="robots" content="noindex">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icone-192.png">
+<link rel="apple-touch-icon" href="icons/apple-180.png">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<nav id="menu" aria-label="Principal" hidden></nav>
+<div id="corpo">
+  <div id="avisos"></div>
+  <main id="tela" tabindex="-1"></main>
+</div>
+<button id="mais" data-acao="novo" aria-label="Adicionar gasto ou entrada" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+<dialog id="janela" aria-labelledby="janela-titulo"></dialog>
+<div id="recado" role="status" aria-live="polite"></div>
+<noscript>Este app precisa do JavaScript ligado.</noscript>
+<script src="js/config.js"></script>
+<script src="js/nucleo.js"></script>
+<script src="js/dados.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

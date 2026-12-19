@@ -1,0 +1,88 @@
+// Rodar: node --test testes/*.test.js
+const test = require('node:test'), assert = require('node:assert');
+const N = require('../js/nucleo.js');
+const base = (x) => ({ contas: [{ id: 'b', tipo: 'banco' }, { id: 's', tipo: 'banco' }, { id: 'c', tipo: 'cartao', fecha: 3, vence: 10 }], tx: [], recorrentes: [], parcelamentos: [], regras: [], config: {}, ...x });
+let i = 0;
+const tx = (conta, data, valor, desc, categoria, x) => ({ id: 'x' + (++i), conta, data, valor, desc, categoria, origem: 'ofx', ...x });
+
+test('números brasileiros e americanos', () => {
+  for (const [a, b] of [['1.234,56', 1234.56], ['-12.50', -12.5], ['R$ 1.234', 1234], ['1,234.56', 1234.56], ['(12,00)', -12], ['R$ -5,90', -5.9], ['\u221212,30', -12.3], ['150,00 D', -150]]) assert.equal(N.numero(a), b, a);
+  assert.ok(Number.isNaN(N.numero('')));
+});
+test('meses viram o ano', () => { assert.equal(N.somaMes('2026-12', 1), '2027-01'); assert.equal(N.somaMes('2026-01', -1), '2025-12'); assert.equal(N.difMes('2026-11', '2027-02'), 3); });
+test('OFX sem fechamento de tags e em Latin-1', () => {
+  const t = Buffer.from('<OFX><STMTTRN><TRNTYPE>DEBIT<DTPOSTED>20261203120000[-3:BRT]<TRNAMT>-1.234,50<FITID>1<MEMO>PADARIA S\u00c3O JO\u00c3O &amp; CIA\n</STMTTRN><STMTTRN><DTPOSTED>20261205<TRNAMT>3500.00<FITID>2<NAME>SALARIO\n</STMTTRN></OFX>', 'latin1');
+  const r = N.lerOFX(N.textoDe(t));
+  assert.equal(r.lancamentos.length, 2);
+  assert.deepEqual([r.lancamentos[0].valor, r.lancamentos[0].data, r.lancamentos[0].desc], [-1234.5, '2026-12-03', 'PADARIA SÃO JOÃO & CIA']);
+});
+test('OFX com FITID repetido não perde lançamento', () => {
+  const r = N.lerOFX('<STMTTRN><DTPOSTED>20261203<TRNAMT>-5<FITID>0<MEMO>A</STMTTRN><STMTTRN><DTPOSTED>20261203<TRNAMT>-6<FITID>0<MEMO>B</STMTTRN>');
+  const S = base(); const l = N.prepararImportacao(S, r.lancamentos, S.contas[0]);
+  assert.equal(N.conciliar([], l).novos.length, 2);
+});
+test('CSV Nubank cartão: sinal invertido, parcela e pagamento', () => {
+  const r = N.lerCSV('date,title,amount\n2026-11-20,Loja X - Parcela 3/10,120.00\n2026-11-21,iFood,45.90\n2026-11-25,Pagamento recebido,-900.00\n');
+  assert.ok(N.faturaInvertida(r.lancamentos));
+  const S = base(), l = N.prepararImportacao(S, r.lancamentos, S.contas[2], { inverter: true, mesFatura: '2026-12' });
+  assert.deepEqual(l[0].parcela, { n: 3, total: 10 }); assert.equal(l[0].valor, -120);
+  assert.equal(l[1].categoria, 'delivery'); assert.equal(l[2].categoria, 'fatura');
+});
+test('CSV Nubank conta e CSV com crédito/débito separados', () => {
+  const a = N.lerCSV('Data,Valor,Identificador,Descrição\n05/12/2026,-30.00,abc,"Compra no débito - Padaria, do Zé"\n');
+  assert.deepEqual([a.lancamentos[0].valor, a.lancamentos[0].data, a.lancamentos[0].extId], [-30, '2026-12-05', 'abc']);
+  const b = N.lerCSV('EXTRATO CONTA\nAgencia;1\nData;Descrição;Crédito (R$);Débito (R$);Saldo (R$)\n05/12/2026;SALARIO;3.000,00;;3.100,00\n06/12/2026;ENEL;;-150,20;2.949,80\n');
+  assert.deepEqual(b.lancamentos.map(x => x.valor), [3000, -150.2]);
+});
+test('importar duas vezes não duplica, mas compras iguais no mesmo dia ficam', () => {
+  const S = base(), csv = 'Data;Descrição;Valor\n05/12/2026;CAFE;-5,00\n05/12/2026;CAFE;-5,00\n';
+  const im = () => N.prepararImportacao(S, N.lerCSV(csv).lancamentos, S.contas[0], { origem: 'csv' });
+  const a = N.conciliar(S.tx, im()); S.tx.push(...a.novos); assert.equal(S.tx.length, 2);
+  const b = N.conciliar(S.tx, im()); assert.equal(b.novos.length, 0); assert.equal(b.repetidos.length, 2);
+});
+test('Open Finance não repete o que veio por arquivo e preserva a categoria escolhida', () => {
+  const S = base(); S.tx.push(tx('b', '2026-12-05', -50, 'LOJA ABC', 'lazer', { catManual: true }));
+  const r = N.aplicarPluggy(S, S.contas[0], [{ id: 'u1', data: '2026-12-06', valor: -50, desc: 'Loja Abc' }, { id: 'u2', data: '2026-12-06', valor: -9, desc: 'Uber' }], '2026-11-01');
+  assert.equal(r.novos.length, 1); assert.equal(S.tx.length, 2); assert.equal(S.tx[0].categoria, 'lazer');
+  N.aplicarPluggy(S, S.contas[0], [{ id: 'u1', data: '2026-12-06', valor: -50, desc: 'Loja Abc' }], '2026-11-01');
+  assert.equal(S.tx.length, 1, 'lançamento apagado pelo banco some');
+  N.aplicarPluggy(S, S.contas[0], [], '2026-11-01'); assert.equal(S.tx.length, 1, 'resposta vazia não apaga nada');
+});
+test('fatura não conta em dobro; sem compras do cartão, conta', () => {
+  const S = base({ tx: [tx('b', '2026-12-05', 4000, 'SALARIO', 'salario'), tx('b', '2026-12-10', -500, 'PAGAMENTO DE FATURA', 'fatura')] });
+  assert.equal(N.resumo(S, '2026-12').saiu, 500);
+  S.tx.push(tx('c', '2026-12-02', -300, 'MERCADO', 'mercado'), tx('c', '2026-12-03', 50, 'ESTORNO', 'estorno'), tx('c', '2026-12-10', 500, 'PAGAMENTO RECEBIDO', 'fatura'));
+  const r = N.resumo(S, '2026-12'); assert.equal(r.saiu, 250); assert.equal(r.entrou, 4000); assert.equal(r.resultado, 3750);
+});
+test('transferência entre contas próprias é neutra', () => {
+  const S = base({ tx: [tx('b', '2026-12-05', -700, 'PIX ENVIADO', 'pessoas'), tx('s', '2026-12-05', 700, 'PIX RECEBIDO', 'entradas'), tx('b', '2026-12-05', -700, 'PIX ENVIADO JOSE', 'pessoas')] });
+  N.marcarTransferencias(S); const r = N.resumo(S, '2026-12'); assert.equal(r.entrou, 0); assert.equal(r.saiu, 700);
+});
+test('fatura em que a compra cai', () => {
+  const c = { fecha: 3, vence: 10 }; assert.equal(N.mesDaFatura('2026-12-02', c), '2026-12'); assert.equal(N.mesDaFatura('2026-12-03', c), '2027-01');
+  const d = { fecha: 25, vence: 5 }; assert.equal(N.mesDaFatura('2026-12-24', d), '2027-01'); assert.equal(N.mesDaFatura('2026-12-26', d), '2027-02');
+});
+test('parcelas: junta as vistas, projeta as próximas e não repete a manual', () => {
+  const S = base({ tx: [tx('c', '2026-09-20', -100, 'TV 2/6', 'compras', { parcela: { n: 2, total: 6 }, mesFatura: '2026-11' }), tx('c', '2026-09-20', -100, 'TV 3/6', 'compras', { parcela: { n: 3, total: 6 }, mesFatura: '2026-12' })],
+    parcelamentos: [{ id: 'm', nome: 'Tv', total: 6, valor: 100, inicio: '2026-10', conta: 'c' }, { id: 'n', nome: 'Sofá', total: 3, valor: 50, inicio: '2026-12', conta: 'c' }] });
+  const p = N.parcelamentos(S, '2026-12-19'); assert.equal(p.length, 2);
+  const tv = p.find(x => x.auto); assert.deepEqual([tv.atual, tv.faltam, tv.restante, tv.fim], [3, 3, 300, '2027-03']);
+  assert.deepEqual(N.futuro(S, '2026-12-19', 4).map(f => f.parcelas), [150, 150, 100, 0]);
+  assert.equal(N.aVencer(S, '2026-12-19').length, 1);
+});
+test('recorrentes: acha assinatura, ignora compra frequente', () => {
+  const S = base(); for (const m of ['09', '10', '11', '12']) { S.tx.push(tx('c', `2026-${m}-08`, m === '12' ? -50 : -44.9, 'NETFLIX.COM', 'assinaturas')); for (const d of ['03', '12', '25']) S.tx.push(tx('c', `2026-${m}-${d}`, -20, 'PADARIA', 'restaurante')); S.tx.push(tx('b', `2026-${m}-05`, -1200, 'ALUGUEL IMOBILIARIA', 'moradia')); }
+  const s = N.sugerirRecorrentes(S, '2026-12-26'); assert.deepEqual(s.map(x => x.tipo), ['fixas', 'assinaturas']);
+  S.recorrentes = s.map((x, k) => ({ id: 'r' + k, ...x })); assert.equal(N.sugerirRecorrentes(S, '2026-12-26').length, 0);
+  assert.equal(N.aumentos(S).length, 1); assert.equal(N.resumo(S, '2026-12').grupos.assinaturas, 50);
+});
+test('pode gastar desconta o que ainda vai vencer', () => {
+  const S = base({ config: { renda: 3000 }, tx: [tx('b', '2026-12-02', -500, 'MERCADO', 'mercado')], recorrentes: [{ id: 'r', nome: 'Aluguel', valor: 1000, dia: 28, tipo: 'fixas' }] });
+  const p = N.podeGastar(S, '2026-12-19'); assert.equal(p.valor, 1500); assert.equal(p.dias, 13);
+});
+test('categorias comuns', () => {
+  const S = base(), c = (d, v, k) => N.classificar(S, { desc: d, valor: v }, S.contas[k || 0]);
+  assert.equal(c('MERCADO PAGO *LOJA', -5), 'compras'); assert.equal(c('SUPERMERCADO DIA', -5), 'mercado'); assert.equal(c('UBER *TRIP', -5), 'transporte'); assert.equal(c('UBER EATS', -5), 'delivery');
+  assert.equal(c('Transferência enviada pelo Pix - FULANO', -5), 'pessoas'); assert.equal(c('Aplicação RDB', -5), 'guardado'); assert.equal(c('Pagamento recebido', 5, 2), 'fatura');
+  S.regras = [{ chave: 'FULANO', categoria: 'moradia' }]; assert.equal(c('Transferência enviada pelo Pix - FULANO', -5), 'moradia');
+});

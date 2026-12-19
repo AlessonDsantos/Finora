@@ -1,0 +1,127 @@
+// Ponte com a Pluggy. Roda no servidor da Vercel: as chaves nunca vão para o navegador.
+// Só lê dados (status, contas e lançamentos). Não existe aqui nenhuma função que movimente dinheiro.
+const crypto = require('node:crypto');
+
+const PLUGGY = 'https://api.pluggy.ai';
+const CERTS = 'https://www.googleapis.com/robot/v1/metadata/x509/securetoken@system.gserviceaccount.com';
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+let certs = null, certsAte = 0, chave = null, chaveAte = 0;
+
+class Erro extends Error { constructor(status, msg) { super(msg); this.status = status; } }
+
+async function conferirLogin(req) {
+  const projeto = process.env.FIREBASE_PROJECT_ID;
+  const emails = (process.env.EMAIL_PERMITIDO || '').toLowerCase().split(',').map(s => s.trim()).filter(Boolean);
+  if (!projeto || !emails.length) throw new Erro(500, 'Faltam FIREBASE_PROJECT_ID ou EMAIL_PERMITIDO nas variáveis da Vercel.');
+  const negar = () => new Erro(401, 'Login inválido ou vencido. Saia e entre de novo.');
+  const partes = String(req.headers.authorization || '').replace(/^Bearer /, '').split('.');
+  if (partes.length !== 3) throw negar();
+  let cab, d;
+  try { [cab, d] = partes.slice(0, 2).map(p => JSON.parse(Buffer.from(p, 'base64url').toString())); } catch (e) { throw negar(); }
+  if (!cab || !d || cab.alg !== 'RS256') throw negar();
+  if (!certs || Date.now() > certsAte) {
+    const r = await fetch(CERTS);
+    if (!r.ok) throw new Erro(502, 'Não consegui validar o login com o Google. Tente de novo.');
+    certs = await r.json(); certsAte = Date.now() + 36e5;
+  }
+  if (!Object.hasOwn(certs, String(cab.kid))) throw negar();
+  const ok = crypto.verify('RSA-SHA256', Buffer.from(partes[0] + '.' + partes[1]), certs[cab.kid], Buffer.from(partes[2], 'base64url'));
+  const agora = Date.now() / 1000;
+  if (!ok || d.aud !== projeto || d.iss !== 'https://securetoken.google.com/' + projeto || !d.sub || !(d.exp > agora) || !(d.iat <= agora + 60)) throw negar();
+  if (!d.email_verified) throw new Erro(403, 'Confirme seu e-mail antes de conectar um banco.');
+  if (!emails.includes(String(d.email).toLowerCase())) throw new Erro(403, 'Este e-mail não tem acesso à conexão bancária.');
+}
+
+async function apiKey(nova) {
+  if (!nova && chave && Date.now() < chaveAte) return chave;
+  const { PLUGGY_CLIENT_ID: clientId, PLUGGY_CLIENT_SECRET: clientSecret } = process.env;
+  if (!clientId || !clientSecret) throw new Erro(500, 'Faltam PLUGGY_CLIENT_ID ou PLUGGY_CLIENT_SECRET nas variáveis da Vercel.');
+  const r = await fetch(PLUGGY + '/auth', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ clientId, clientSecret }) });
+  if (!r.ok) throw new Erro(502, 'A Pluggy recusou as chaves. Confira PLUGGY_CLIENT_ID e PLUGGY_CLIENT_SECRET na Vercel.');
+  chave = (await r.json()).apiKey; chaveAte = Date.now() + 100 * 6e4; // vale 2 horas
+  return chave;
+}
+async function pluggy(caminho, repetiu) {
+  const r = await fetch(PLUGGY + caminho, { headers: { 'X-API-KEY': await apiKey(repetiu) } });
+  if ((r.status === 401 || r.status === 403) && !repetiu) return pluggy(caminho, true);
+  if (r.ok) return r.json();
+  const c = await r.json().catch(() => ({}));
+  if (r.status === 404) throw new Erro(404, 'A Pluggy não encontrou essa conexão. Confira o Item ID.');
+  if (r.status === 429) throw new Erro(429, 'Muitas consultas seguidas. Espere um minuto e tente de novo.');
+  throw new Erro(502, `A Pluggy respondeu com erro ${r.status}${c.message ? ': ' + String(c.message).slice(0, 160) : '.'}`);
+}
+
+// A Pluggy manda data pura como meia-noite UTC; com hora, converte para o horário de São Paulo.
+function dia(s) {
+  if (!s) return null;
+  s = String(s);
+  if (s.length === 10 || /T00:00:00(\.0+)?Z$/.test(s)) return s.slice(0, 10);
+  const d = new Date(s);
+  return isNaN(d) ? null : d.toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
+}
+const diaDoMes = (s) => { const d = dia(s); return d ? +d.slice(8) : null; };
+
+function conta(a) {
+  const cartao = a.type === 'CREDIT', cd = a.creditData || {};
+  return {
+    id: a.id, tipo: cartao ? 'cartao' : 'banco', nome: a.marketingName || a.name || (cartao ? 'Cartão' : 'Conta'),
+    final: String(a.number || '').replace(/\W/g, '').slice(-4), saldo: typeof a.balance === 'number' ? a.balance : null,
+    ...(cartao ? { fecha: diaDoMes(cd.balanceCloseDate), vence: diaDoMes(cd.balanceDueDate), limite: cd.creditLimit ?? null, disponivel: cd.availableCreditLimit ?? null } : {})
+  };
+}
+function lancamento(t, cartao) {
+  const bruto = typeof t.amountInAccountCurrency === 'number' ? t.amountInAccountCurrency : t.amount;
+  // No cartão, positivo é compra. Na conta, quem manda é o tipo (DEBIT sai, CREDIT entra).
+  const valor = cartao ? -bruto : (t.type === 'DEBIT' ? -Math.abs(bruto) : Math.abs(bruto));
+  const m = t.creditCardMetadata || {}, pd = t.paymentData || {};
+  let desc = String(t.description || t.descriptionRaw || 'Sem descrição').trim();
+  const outro = ((valor < 0 ? pd.receiver : pd.payer) || {}).name || (t.merchant || {}).name || '';
+  if (outro && !desc.toLowerCase().includes(String(outro).toLowerCase())) desc += ' - ' + outro;
+  const r = { id: t.id, data: dia(t.date), valor, desc: desc.slice(0, 160) };
+  if (t.status === 'PENDING') r.pendente = true;
+  if (t.category) r.catBanco = t.category;
+  if (cartao && m.totalInstallments > 1 && m.installmentNumber >= 1) r.parcela = { n: m.installmentNumber, total: m.totalInstallments };
+  if (cartao && /^\d{4}-\d{2}/.test(m.billForecastDate || '')) r.mesFatura = m.billForecastDate.slice(0, 7);
+  return r;
+}
+
+async function tratar(corpo) {
+  if (corpo.acao === 'conexao') {
+    if (!UUID.test(corpo.itemId || '')) throw new Erro(400, 'O Item ID deve ter este formato: 8 letras ou números, traço, 4, traço, 4, traço, 4, traço, 12.');
+    const it = await pluggy('/items/' + corpo.itemId);
+    const ac = await pluggy('/accounts?itemId=' + corpo.itemId);
+    return {
+      status: it.status, erro: it.error ? it.error.code || 'ERRO' : null, atualizadoEm: it.lastUpdatedAt || it.updatedAt || null,
+      venceEm: it.consentExpiresAt || null, banco: (it.connector || {}).name || 'Banco', contas: (ac.results || []).map(conta)
+    };
+  }
+  if (corpo.acao === 'lancamentos') {
+    if (!UUID.test(corpo.contaId || '') || !/^\d{4}-\d{2}-\d{2}$/.test(corpo.desde || '')) throw new Erro(400, 'Pedido incompleto.');
+    const lista = []; let depois = null;
+    for (let i = 0; i < 20; i++) {
+      const q = new URLSearchParams({ accountId: corpo.contaId, dateFrom: corpo.desde });
+      if (depois) q.set('after', depois);
+      const r = await pluggy('/v2/transactions?' + q);
+      for (const t of r.results || []) { const l = lancamento(t, corpo.cartao === true); if (l.data && l.valor) lista.push(l); }
+      if (!r.next) return { lancamentos: lista };
+      depois = new URLSearchParams(String(r.next).split('?').pop()).get('after');
+      if (!depois) throw new Erro(502, 'A Pluggy mudou o formato da paginação. Nada foi alterado.');
+    }
+    throw new Erro(502, 'Lançamentos demais neste período. Nada foi alterado.');
+  }
+  throw new Erro(400, 'Ação desconhecida.');
+}
+
+module.exports = async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  if (req.method !== 'POST') return res.status(405).json({ erro: 'Use POST.' });
+  try {
+    await conferirLogin(req);
+    const corpo = typeof req.body === 'string' ? JSON.parse(req.body) : req.body || {};
+    res.status(200).json(await tratar(corpo));
+  } catch (e) {
+    if (!(e instanceof Erro)) console.error('Falha inesperada:', e.message);
+    res.status(e.status || 500).json({ erro: e instanceof Erro ? e.message : 'Falha inesperada no servidor.' });
+  }
+};
+module.exports._teste = { lancamento, conta, dia };

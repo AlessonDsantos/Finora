@@ -1,0 +1,573 @@
+/* Regras do dinheiro. Não mexe na tela nem no banco de dados: só calcula.
+   Convenção: valor positivo = entrou, negativo = saiu (vale para conta e cartão). */
+(function (raiz, fabrica) {
+  if (typeof module === 'object' && module.exports) module.exports = fabrica();
+  else raiz.Nucleo = fabrica();
+})(this, function () {
+  'use strict';
+
+  // ---------- Categorias ----------
+  // grupo: fixas | assinaturas | dia | entrada | neutro (não conta como gasto nem como renda)
+  const CATEGORIAS = [
+    { id: 'moradia', nome: 'Moradia', grupo: 'fixas' },
+    { id: 'contas', nome: 'Água, luz, internet', grupo: 'fixas' },
+    { id: 'emprestimo', nome: 'Empréstimos e financiamentos', grupo: 'fixas' },
+    { id: 'seguros', nome: 'Seguros e impostos', grupo: 'fixas' },
+    { id: 'assinaturas', nome: 'Assinaturas e streaming', grupo: 'assinaturas' },
+    { id: 'mercado', nome: 'Mercado', grupo: 'dia' },
+    { id: 'delivery', nome: 'Delivery', grupo: 'dia' },
+    { id: 'restaurante', nome: 'Restaurantes e lanches', grupo: 'dia' },
+    { id: 'transporte', nome: 'Transporte e combustível', grupo: 'dia' },
+    { id: 'compras', nome: 'Compras', grupo: 'dia' },
+    { id: 'saude', nome: 'Saúde e farmácia', grupo: 'dia' },
+    { id: 'educacao', nome: 'Educação', grupo: 'dia' },
+    { id: 'lazer', nome: 'Lazer e jogos', grupo: 'dia' },
+    { id: 'pessoas', nome: 'Pix para pessoas', grupo: 'dia' },
+    { id: 'doacoes', nome: 'Doações e presentes', grupo: 'dia' },
+    { id: 'saque', nome: 'Saques', grupo: 'dia' },
+    { id: 'tarifas', nome: 'Juros e tarifas', grupo: 'dia' },
+    { id: 'outros', nome: 'Sem categoria', grupo: 'dia' },
+    { id: 'salario', nome: 'Salário', grupo: 'entrada' },
+    { id: 'entradas', nome: 'Outras entradas', grupo: 'entrada' },
+    { id: 'estorno', nome: 'Estorno', grupo: 'dia' },
+    { id: 'fatura', nome: 'Pagamento de fatura', grupo: 'neutro' },
+    { id: 'transferencia', nome: 'Entre minhas contas', grupo: 'neutro' },
+    { id: 'guardado', nome: 'Dinheiro guardado', grupo: 'neutro' }
+  ];
+  const GRUPOS = {
+    fixas: 'Contas fixas', parcelas: 'Parcelas', assinaturas: 'Assinaturas', dia: 'Dia a dia'
+  };
+  const categoriasDe = (S) => CATEGORIAS.concat((S && S.categorias) || []);
+  const categoria = (S, id) => categoriasDe(S).find(c => c.id === id) || CATEGORIAS.find(c => c.id === 'outros');
+
+  // ---------- Utilidades ----------
+  const arred = (n) => Math.round((n + Number.EPSILON) * 100) / 100;
+  const soma = (l, f) => arred(l.reduce((a, x) => a + (f ? f(x) : x), 0));
+  const p2 = (n) => String(n).padStart(2, '0');
+  const ehData = (s) => {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s || '');
+    if (!m) return false;
+    const d = new Date(Date.UTC(+m[1], m[2] - 1, +m[3]));
+    return d.getUTCMonth() === m[2] - 1 && d.getUTCDate() === +m[3];
+  };
+  function somaMes(mes, n) {
+    const [a, m] = mes.split('-').map(Number);
+    const t = a * 12 + (m - 1) + n;
+    return Math.floor(t / 12) + '-' + p2((t % 12) + 1);
+  }
+  function difMes(a, b) { // quantos meses de a até b
+    const [x, y] = a.split('-').map(Number), [z, w] = b.split('-').map(Number);
+    return (z * 12 + w) - (x * 12 + y);
+  }
+  const diasNoMes = (mes) => { const [a, m] = mes.split('-').map(Number); return new Date(a, m, 0).getDate(); };
+  const difDias = (a, b) => Math.abs(Date.parse(a) - Date.parse(b)) / 864e5;
+  const novoId = () => 't' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+
+  const semAcento = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  // "chave" do lançamento: o nome do estabelecimento sem datas, números e prefixos do banco
+  function chave(desc) {
+    return semAcento(desc).toUpperCase()
+      .replace(/\bPARC(ELA)?\b\.?\s*\d{1,2}\s*(\/|DE)\s*\d{1,2}/g, ' ')
+      .replace(/\b\d{1,2}\s*(\/|DE)\s*\d{1,2}(\s*\/\s*\d{2,4})?\b/g, ' ')
+      .replace(/^(COMPRA (NO|COM|DE) (DEBITO|CARTAO|CREDITO)|COMPRA CARTAO DEB\w*|DEBITO AUTOMATICO|DEB\.? AUTOM\.?|PAGAMENTO EFETUADO|PAGAMENTO DE BOLETO( OUTROS BANCOS)?|TRANSFERENCIA ENVIADA( PELO PIX)?|TRANSFERENCIA RECEBIDA( PELO PIX)?|PIX (ENVIADO|RECEBIDO|QR CODE \w*)|PG ?\*|PAG ?\*|MP ?\*|MERCPAGO ?\*|EC ?\*|DL ?\*|EBN ?\*|HTM ?\*|PAGSEGURO ?\*)\s*[-:*]*\s*/, '')
+      .replace(/[^A-Z ]+/g, ' ').replace(/\b(AGENCIA|CONTA|IP|LTDA|S A|SA|ME|EIRELI|BR|BRA|COM)\b/g, ' ')
+      .replace(/\s+/g, ' ').trim().slice(0, 42);
+  }
+
+  function numero(v) {
+    if (typeof v === 'number') return isFinite(v) ? v : NaN;
+    let s = String(v == null ? '' : v).replace(/\u2212/g, '-').trim();
+    if (!/\d/.test(s)) return NaN;
+    const neg = /^\(.*\)$/.test(s) || /-/.test(s) || /\d\s*D$/i.test(s);
+    s = s.replace(/[^\d.,]/g, '');
+    const v1 = s.lastIndexOf(','), v2 = s.lastIndexOf('.');
+    if (v1 > -1 && v2 > -1) s = v1 > v2 ? s.replace(/\./g, '').replace(',', '.') : s.replace(/,/g, '');
+    else if (v1 > -1) s = s.split(',').length > 2 ? s.replace(/,/g, '') : s.replace(',', '.');
+    else if (v2 > -1 && (s.split('.').length > 2 || /\.\d{3}$/.test(s))) s = s.replace(/\./g, '');
+    const n = parseFloat(s);
+    return neg ? -n : n;
+  }
+  function data(v, anoPadrao) {
+    const s = String(v || '').trim();
+    let m = /^(\d{4})[-/](\d{2})[-/](\d{2})/.exec(s), r = null;
+    if (m) r = `${m[1]}-${m[2]}-${m[3]}`;
+    else if ((m = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4}|\d{2})\b/.exec(s))) r = `${m[3].length === 2 ? '20' + m[3] : m[3]}-${p2(m[2])}-${p2(m[1])}`;
+    else if ((m = /^(\d{1,2})\/(\d{1,2})$/.exec(s))) r = `${anoPadrao || new Date().getFullYear()}-${p2(m[2])}-${p2(m[1])}`;
+    return ehData(r) ? r : null;
+  }
+
+  // "Loja - Parcela 3/10", "LOJA PARC 03/10", "LOJA 03/10"
+  function lerParcela(desc) {
+    const s = semAcento(desc).toUpperCase();
+    const m = /PARC(?:ELA)?\.?\s*(\d{1,2})\s*(?:\/|DE)\s*(\d{1,2})/.exec(s) || /\s\(?(\d{1,2})\/(\d{1,2})\)?\s*$/.exec(s);
+    if (!m) return null;
+    const n = +m[1], total = +m[2];
+    return n >= 1 && total >= 2 && total <= 72 && n <= total ? { n, total } : null;
+  }
+
+  // ---------- Categorização ----------
+  const STREAMINGS = /NETFLIX|SPOTIFY|DISNEY|HBO|\bMAX\b|PRIME VIDEO|AMAZON ?PRIME|YOUTUBE|GLOBOPLAY|GLOBO PLAY|PARAMOUNT|APPLE ?COM ?BILL|APPLE\.COM|ICLOUD|GOOGLE ONE|GOOGLE ?YOUTUBE|CRUNCHYROLL|DEEZER|TELECINE|OPENAI|CHATGPT|CLAUDE|ANTHROPIC|CANVA|ADOBE|MICROSOFT 365|XBOX|PLAYSTATION PLUS|GAME ?PASS|TWITCH|DROPBOX|GYMPASS|WELLHUB|SMART ?FIT|CLUBE|ASSINATURA/;
+  const PALAVRAS = [
+    ['fatura', /PAGAMENTO (DE |DA )?FATURA|PAGTO FATURA|PAG(TO)? CARTAO|PAGAMENTO CARTAO|PGTO FATURA|DEBITO FATURA|PAGAMENTO RECEBIDO|PAGAMENTO EFETUADO EM|PAGAMENTO ON ?LINE|DEB AUT(OM)? (DE )?FATURA|INCLUSAO DE PAGAMENTO|PAGAMENTO ANTECIPADO/],
+    ['guardado', /APLICACAO|RESGATE|CAIXINHA|\bRDB\b|\bCDB\b|POUPANCA|TESOURO DIRETO|INVESTIMENTO|DINHEIRO (GUARDADO|RESGATADO)|CONTAMAX|COFRINHO/],
+    ['estorno', /ESTORNO|DEVOLUCAO|REEMBOLSO|CANCELAMENTO DE COMPRA|CREDITO DE COMPRA/],
+    ['tarifas', /\bJUROS|\bIOF\b|TARIFA|ANUIDADE|MULTA|ENCARGO|CESTA (DE )?SERV|MORA\b|PACOTE DE SERV/],
+    ['assinaturas', STREAMINGS],
+    ['delivery', /IFOOD|\bIFD\b|RAPPI|UBER ?EATS|ZE DELIVERY|AIQFOME|99 ?FOOD|KEETA|DELIVERY/],
+    ['transporte', /\bUBER\b|\b99\b|99 ?APP|99 ?POP|99 ?TAXI|CABIFY|POSTO|SHELL|IPIRANGA|PETROBRAS|COMBUST|AUTO ?POSTO|ESTACIONA|ZONA AZUL|SEM PARAR|VELOE|CONECTCAR|METRO\b|BILHETE|SPTRANS|CPTM|PEDAGIO|OFICINA|AUTOPEC/],
+    ['mercado', /MERCADO(?! ?(PAGO|LIVRE|\*))|SUPERM|ATACAD|ASSAI|CARREFOUR|EXTRA HIPER|PAO DE ACUCAR|HORTIFRUTI|SACOLAO|ACOUGUE|QUITANDA|MINUTO PA|OXXO|MERCEARIA|SONDA|TENDA AT|ROLDAO/],
+    ['saude', /DROGA|FARMA|PAGUE MENOS|HOSPITAL|CLINICA|LABORATORIO|ODONTO|DENTISTA|UNIMED|AMIL\b|PSICO|OTICA|MEDIC/],
+    ['contas', /ENEL|SABESP|CPFL|LIGHT\b|CEMIG|COPEL|CELESC|COMGAS|ENERGIA|SANEAMENTO|VIVO\b|\bTIM\b|CLARO\b|\bOI\b|NET ?SERV|INTERNET|TELEFON|FIBRA/],
+    ['moradia', /ALUGUEL|CONDOMINIO|IMOBILIARIA|QUINTO ?ANDAR|IPTU/],
+    ['emprestimo', /EMPRESTIMO|FINANCIAMENTO|CONSORCIO|CREDIARIO|PREST(ACAO)? (CASA|VEICULO)|CONSIGNADO/],
+    ['seguros', /SEGURO|SEGURADORA|IPVA|LICENCIAMENTO|\bDARF\b|\bDAS\b|RECEITA FEDERAL|PORTO ?SEG/],
+    ['educacao', /ESCOLA|FACULDADE|UNIVERS|CURSO|UDEMY|ALURA|LIVRARIA|HOTMART|COLEGIO/],
+    ['restaurante', /RESTAUR|LANCH|BURGER|MC ?DONALD|MCDONALD|ARCOS DOURADOS|BOB ?S\b|PIZZ|PADARIA|PANIF|CAFE|CAFETERIA|SUSHI|CHURRASC|BAR\b|SORVET|ACAI|SUBWAY|HABIB|CONFEITARIA|DOCERIA|ESFIHA|PASTEL/],
+    ['lazer', /CINEMA|CINEMARK|INGRESSO|STEAM|PLAYSTATION|NINTENDO|CIPSOFT|TIBIA|EPIC GAMES|RIOT|SHOW\b|TEATRO|PARQUE|HOTEL|AIRBNB|BOOKING|DECOLAR|LATAM|GOL LINHAS|AZUL LINHAS/],
+    ['compras', /AMAZON|MERCADO ?LIVRE|MERCADOLIVRE|SHOPEE|SHEIN|ALIEXPRESS|MAGALU|MAGAZINE|CASAS BAHIA|AMERICANAS|RENNER|RIACHUELO|C ?& ?A|KABUM|LEROY|HAVAN|ZARA|CENTAURO|NETSHOES|DAISO|TEMU|LOJA|PONTO FRIO|FAST ?SHOP/],
+    ['doacoes', /DIZIMO|DOACAO|IGREJA|OFERTA/],
+    ['saque', /SAQUE/]
+  ];
+  const DO_PLUGGY = [
+    [/credit card payment/i, 'fatura'], [/same person transfer/i, 'transferencia'], [/salary|retirement/i, 'salario'],
+    [/invest|fixed income|mutual fund/i, 'guardado'], [/food delivery/i, 'delivery'], [/eating out|restaurant/i, 'restaurante'],
+    [/groceries/i, 'mercado'], [/video streaming|music streaming|digital services/i, 'assinaturas'],
+    [/gas station|taxi|transport|parking|toll|vehicle|automotive/i, 'transporte'], [/pharmacy|health|dentist|hospital|wellness/i, 'saude'],
+    [/rent|housing/i, 'moradia'], [/electricity|water|utilities|telecom|internet|mobile/i, 'contas'],
+    [/loan|financing/i, 'emprestimo'], [/insurance|tax(es)?$/i, 'seguros'], [/education|school|university|bookstore/i, 'educacao'],
+    [/interest|bank fees|account fees|credit card fees/i, 'tarifas'], [/donation/i, 'doacoes'], [/cash|atm/i, 'saque'],
+    [/shopping|clothing|electronics|houseware|online/i, 'compras'], [/leisure|travel|hotel|gaming|ticket|entertainment/i, 'lazer']
+  ];
+
+  function classificar(S, tx, conta) {
+    const k = semAcento(tx.desc).toUpperCase(), ch = chave(tx.desc);
+    const cartao = conta && conta.tipo === 'cartao';
+    const regra = (S.regras || []).filter(r => r.chave && (ch === r.chave || (r.chave.length >= 4 && ch.includes(r.chave))))
+      .sort((a, b) => b.chave.length - a.chave.length)[0];
+    if (regra) return regra.categoria;
+    const nome = semAcento(S.config && S.config.nome).toUpperCase().trim();
+    if (!cartao && nome.split(' ').length >= 2 && k.includes(nome)) return 'transferencia';
+    if (tx.catBanco) {
+      const c = DO_PLUGGY.find(x => x[0].test(tx.catBanco));
+      if (c && ['fatura', 'transferencia', 'salario'].includes(c[1]) && !(cartao && c[1] !== 'fatura')) return c[1];
+    }
+    for (const [id, re] of PALAVRAS) {
+      if (!re.test(k)) continue;
+      if (tx.valor > 0 && !['fatura', 'guardado', 'estorno'].includes(id)) continue;
+      if (id === 'fatura' && /PAGAMENTO RECEBIDO|INCLUSAO|ANTECIPADO/.test(k) && !cartao) continue;
+      if (id === 'fatura' && cartao && tx.valor < 0) continue;
+      return id;
+    }
+    if (tx.valor > 0) {
+      if (cartao) return 'estorno';
+      return /SALARIO|FOLHA|PROVENTO|REMUNERACAO|PAGTO SAL|CREDITO DE SAL/.test(k) ? 'salario' : 'entradas';
+    }
+    if (tx.catBanco) { const c = DO_PLUGGY.find(x => x[0].test(tx.catBanco)); if (c) return c[1]; }
+    if (!cartao && /\bPIX\b|TRANSFERENCIA|\bTED\b|\bDOC\b/.test(k)) return 'pessoas';
+    return 'outros';
+  }
+
+  // Saiu de uma conta minha e entrou em outra no mesmo valor, em até 1 dia: não é gasto nem renda.
+  function marcarTransferencias(S) {
+    const mudou = [], re = /PIX|TRANSF|\bTED\b|\bDOC\b/;
+    const ct = new Map(S.contas.map(c => [c.id, c]));
+    const cand = S.tx.filter(t => !t.catManual && !t.ignorar && (ct.get(t.conta) || {}).tipo === 'banco' && ['pessoas', 'entradas'].includes(t.categoria) && re.test(semAcento(t.desc).toUpperCase()));
+    const ent = cand.filter(t => t.valor > 0), usados = new Set();
+    for (const s of cand.filter(t => t.valor < 0)) {
+      const par = ent.find(e => !usados.has(e) && e.conta !== s.conta && Math.abs(e.valor + s.valor) < 0.005 && difDias(e.data, s.data) <= 1);
+      if (par) { usados.add(par); s.categoria = par.categoria = 'transferencia'; mudou.push(s, par); }
+    }
+    return mudou;
+  }
+
+  // ---------- Cartão: em qual fatura cai ----------
+  function mesDaFatura(dia, conta) {
+    const f = conta && +conta.fecha, v = conta && +conta.vence;
+    const mes = dia.slice(0, 7);
+    if (!v) return somaMes(mes, 1);
+    const fecha = f || ((v - 7 + 30) % 30 || 30);
+    let m = +dia.slice(8) >= fecha ? somaMes(mes, 1) : mes; // mês do fechamento
+    return v > fecha ? m : somaMes(m, 1);
+  }
+
+  // ---------- Leitura de arquivos ----------
+  function textoDe(bytes) {
+    const u = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+    try { return new TextDecoder('utf-8', { fatal: true }).decode(u).replace(/^\uFEFF/, ''); }
+    catch (e) { return new TextDecoder('windows-1252').decode(u); }
+  }
+  const desHtml = (s) => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&');
+
+  function lerOFX(txt) {
+    const tag = (b, t) => { const m = new RegExp('<' + t + '>([^<\\r\\n]*)', 'i').exec(b); return m ? desHtml(m[1]).trim() : ''; };
+    const blocos = txt.split(/<STMTTRN>/i).slice(1).map(b => b.split(/<\/STMTTRN>|<\/BANKTRANLIST>/i)[0]);
+    const lanc = [];
+    for (const b of blocos) {
+      const d = /^(\d{4})(\d{2})(\d{2})/.exec(tag(b, 'DTPOSTED'));
+      const valor = numero(tag(b, 'TRNAMT'));
+      if (!d || !isFinite(valor) || valor === 0) continue;
+      const dt = `${d[1]}-${d[2]}-${d[3]}`;
+      if (!ehData(dt)) continue;
+      const memo = tag(b, 'MEMO'), nome = tag(b, 'NAME');
+      const desc = memo && nome && !memo.includes(nome) && !nome.includes(memo) ? nome + ' ' + memo : (memo.length >= nome.length ? memo : nome);
+      lanc.push({ data: dt, valor: arred(valor), desc: desc || 'Sem descrição', extId: tag(b, 'FITID') || null });
+    }
+    const ids = lanc.map(l => l.extId); // alguns bancos repetem o código: nesse caso ele não serve
+    if (new Set(ids).size !== ids.length) lanc.forEach(l => { l.extId = null; });
+    return { formato: 'ofx', cartao: /<CREDITCARDMSGSRSV1>|<CCSTMTRS>/i.test(txt), lancamentos: lanc };
+  }
+
+  function linhasCSV(txt) {
+    const amostra = txt.split(/\r?\n/).slice(0, 25).join('\n');
+    const sep = [';', '\t', ','].map(s => [s, amostra.split(s).length]).sort((a, b) => b[1] - a[1])[0][0];
+    const out = []; let lin = [], cel = '', asp = false;
+    for (let i = 0; i < txt.length; i++) {
+      const c = txt[i];
+      if (asp) { if (c === '"') { if (txt[i + 1] === '"') { cel += '"'; i++; } else asp = false; } else cel += c; }
+      else if (c === '"') asp = true;
+      else if (c === sep) { lin.push(cel.trim()); cel = ''; }
+      else if (c === '\n') { lin.push(cel.trim()); out.push(lin); lin = []; cel = ''; }
+      else if (c !== '\r') cel += c;
+    }
+    if (cel || lin.length) { lin.push(cel.trim()); out.push(lin); }
+    return out.filter(l => l.some(x => x !== ''));
+  }
+  function lerCSV(txt, mapa) {
+    const linhas = linhasCSV(txt);
+    const n = (s) => semAcento(s).toLowerCase();
+    let cab = -1, col = mapa || null;
+    if (!col) {
+      const ache = (l, re, nao) => l.findIndex(x => re.test(n(x)) && !(nao && nao.test(n(x))));
+      cab = linhas.slice(0, 25).findIndex(l => ache(l, /^(data|date|dt)\b/) > -1 && ache(l, /valor|amount|credito|debito|quantia/) > -1);
+      if (cab > -1) {
+        const l = linhas[cab];
+        const iData = ache(l, /^(data|date|dt)\b/);
+        col = {
+          data: iData, valor: ache(l, /valor|amount|quantia/),
+          cred: ache(l, /credito|entrada/), deb: ache(l, /debito|saida/),
+          desc: ache(l, /descri|title|titulo|estabelecimento|historico|lancamento|memo/, /data/), id: ache(l, /identificador|^id$/),
+          parc: ache(l, /parcela/), cat: ache(l, /^categor/)
+        };
+      }
+    } else cab = col.cab == null ? -1 : col.cab;
+    if (!col) return { formato: 'csv', precisaMapa: true, linhas, lancamentos: [] };
+    const lanc = []; let puladas = 0;
+    for (const l of linhas.slice(cab + 1)) {
+      const dt = data(l[col.data]);
+      let v = col.valor > -1 ? numero(l[col.valor]) : NaN;
+      if (!isFinite(v)) {
+        const c = col.cred > -1 ? Math.abs(numero(l[col.cred])) : NaN, d = col.deb > -1 ? Math.abs(numero(l[col.deb])) : NaN;
+        v = (isFinite(c) ? c : 0) - (isFinite(d) ? d : 0);
+      }
+      const desc = (l[col.desc] || '').replace(/\s+/g, ' ').trim();
+      if (!dt || !v || /^saldo\b/i.test(desc)) { puladas++; continue; }
+      const t = { data: dt, valor: arred(v), desc: desc || 'Sem descrição', extId: (col.id > -1 && l[col.id]) || null };
+      if (col.parc > -1) { const p = lerParcela(' PARC ' + l[col.parc]); if (p) t.parcela = p; }
+      lanc.push(t);
+    }
+    return { formato: 'csv', cartao: cab > -1 && col.valor > -1 && linhas[cab].length <= 4 && /title/i.test(linhas[cab].join()), lancamentos: lanc, puladas, linhas };
+  }
+  // Em fatura, a maioria é compra. Se a maioria veio positiva, o banco usa o sinal ao contrário.
+  function faturaInvertida(lanc) { return lanc.filter(l => l.valor > 0).length > lanc.length / 2; }
+
+  function prepararImportacao(S, lanc, conta, op) {
+    op = op || {};
+    return lanc.map(l => {
+      const t = {
+        id: novoId(), conta: conta.id, data: l.data, desc: l.desc, valor: op.inverter ? -l.valor : l.valor,
+        origem: op.origem || 'ofx', extId: l.extId || null
+      };
+      if (conta.tipo === 'cartao') {
+        const p = l.parcela || lerParcela(l.desc);
+        if (p && t.valor < 0) t.parcela = p;
+        t.mesFatura = op.mesFatura || mesDaFatura(t.data, conta);
+      }
+      t.categoria = classificar(S, t, conta);
+      return t;
+    });
+  }
+
+  // ---------- Conciliação: nada entra duas vezes ----------
+  function conciliar(existentes, chegando) {
+    const usados = new Set(), novos = [], atualizados = [], repetidos = [], resto = [];
+    const porExt = new Map(existentes.filter(e => e.extId).map(e => [e.extId, e]));
+    const juntar = (e, n) => {
+      usados.add(e.id);
+      const antes = JSON.stringify(e);
+      const daConexao = n.origem === 'pluggy';
+      if (daConexao || e.origem === 'manual') {
+        e.extId = n.extId; e.origem = n.origem; e.valor = n.valor; e.data = n.data;
+        if (n.mesFatura) e.mesFatura = n.mesFatura;
+        if (n.parcela) e.parcela = n.parcela;
+        if (n.pendente) e.pendente = true; else delete e.pendente;
+      }
+      (JSON.stringify(e) !== antes ? atualizados : repetidos).push(e);
+    };
+    for (const n of chegando) {
+      const e = n.extId && porExt.get(n.extId);
+      if (e && !usados.has(e.id) && e.conta === n.conta) juntar(e, n); else resto.push(n);
+    }
+    const porValor = new Map();
+    for (const e of existentes) { const k = e.conta + '|' + e.valor.toFixed(2); (porValor.get(k) || porValor.set(k, []).get(k)).push(e); }
+    for (const n of resto) {
+      const pn = n.parcela ? n.parcela.n + '/' + n.parcela.total : '';
+      const c = (porValor.get(n.conta + '|' + n.valor.toFixed(2)) || []).filter(e => {
+        if (usados.has(e.id)) return false;
+        const pe = e.parcela ? e.parcela.n + '/' + e.parcela.total : '';
+        if (pn && pe && pn !== pe) return false;
+        if (e.origem === n.origem) return e.data === n.data && chave(e.desc) === chave(n.desc);
+        if (pn && pn === pe && chave(e.desc) === chave(n.desc)) return true;
+        return difDias(e.data, n.data) <= 2;
+      }).sort((a, b) => (chave(b.desc) === chave(n.desc)) - (chave(a.desc) === chave(n.desc)) || difDias(a.data, n.data) - difDias(b.data, n.data))[0];
+      if (c) juntar(c, n); else novos.push(n);
+    }
+    return { novos, atualizados, repetidos, usados };
+  }
+
+  // ---------- Contas do mês ----------
+  function indice(S) { return { ct: new Map(S.contas.map(c => [c.id, c])), cats: new Map(categoriasDe(S).map(c => [c.id, c])) }; }
+  function mesDe(S, t, ix) {
+    const c = (ix || indice(S)).ct.get(t.conta);
+    if (!c || c.tipo !== 'cartao') return t.data.slice(0, 7);
+    if (t.parcela && t.parcela.total > 1) return t.mesFatura || t.data.slice(0, 7);
+    return (S.config && S.config.modoCartao) === 'fatura' ? (t.mesFatura || t.data.slice(0, 7)) : t.data.slice(0, 7);
+  }
+  function recorrenteDe(S, t) {
+    if (t.valor >= 0 || (t.parcela && t.parcela.total > 1)) return null;
+    const ch = chave(t.desc);
+    return (S.recorrentes || []).find(r => {
+      const k = r.chave || chave(r.nome);
+      return k && (ch === k || (k.length >= 4 && ch.includes(k)));
+    }) || null;
+  }
+  // Classifica cada lançamento: entrou, gasto (com grupo), guardado ou neutro
+  function papel(S, t, ix) {
+    if (t.ignorar) return { tipo: 'neutro' };
+    const conta = ix.ct.get(t.conta), cat = ix.cats.get(t.categoria) || ix.cats.get('outros');
+    if (cat.id === 'guardado') return { tipo: 'guardado' };
+    if (cat.id === 'transferencia') return { tipo: 'neutro' };
+    if (cat.id === 'fatura') {
+      if ((conta && conta.tipo === 'cartao') || temDetalheCartao(S, t, ix)) return { tipo: 'neutro' };
+      return { tipo: 'gasto', grupo: 'dia', semDetalhe: true };
+    }
+    const cartao = conta && conta.tipo === 'cartao';
+    if (t.valor > 0 && !cartao && cat.id !== 'estorno') return { tipo: 'entrou' };
+    if (t.parcela && t.parcela.total > 1) return { tipo: 'gasto', grupo: 'parcelas' };
+    const r = recorrenteDe(S, t);
+    if (r) return { tipo: 'gasto', grupo: r.tipo, rec: r };
+    return { tipo: 'gasto', grupo: GRUPOS[cat.grupo] ? cat.grupo : 'dia' };
+  }
+  // Se não há compras de cartão por perto, o pagamento da fatura é o único sinal do gasto e precisa contar.
+  function temDetalheCartao(S, t, ix) {
+    if (!ix.mesesCartao) {
+      ix.mesesCartao = new Set();
+      for (const x of S.tx) { const c = ix.ct.get(x.conta); if (c && c.tipo === 'cartao' && x.valor < 0) ix.mesesCartao.add(x.data.slice(0, 7)); }
+    }
+    const m = t.data.slice(0, 7);
+    return ix.mesesCartao.has(m) || ix.mesesCartao.has(somaMes(m, -1));
+  }
+
+  function resumo(S, mes, ate) {
+    const ix = indice(S);
+    const r = { mes, entrou: 0, guardado: 0, grupos: { fixas: 0, parcelas: 0, assinaturas: 0, dia: 0 }, categorias: {}, lancamentos: [], recsVistos: new Set(), semDetalhe: 0 };
+    for (const t of S.tx) {
+      if (mesDe(S, t, ix) !== mes) continue;
+      r.lancamentos.push(t);
+      if (ate && t.data.slice(0, 7) === mes && +t.data.slice(8) > ate) continue;
+      const p = papel(S, t, ix);
+      if (p.tipo === 'entrou') r.entrou += t.valor;
+      else if (p.tipo === 'guardado') r.guardado -= t.valor;
+      else if (p.tipo === 'gasto') {
+        r.grupos[p.grupo] -= t.valor;
+        r.categorias[t.categoria] = arred((r.categorias[t.categoria] || 0) - t.valor);
+        if (p.rec) r.recsVistos.add(p.rec.id);
+        if (p.semDetalhe) r.semDetalhe -= t.valor;
+      }
+    }
+    for (const g in r.grupos) r.grupos[g] = arred(r.grupos[g]);
+    r.entrou = arred(r.entrou); r.guardado = arred(r.guardado); r.semDetalhe = arred(r.semDetalhe);
+    r.saiu = soma(Object.values(r.grupos));
+    r.resultado = arred(r.entrou - r.saiu);
+    return r;
+  }
+
+  // ---------- Parcelas ----------
+  function parcelamentos(S, hoje) {
+    const ix = indice(S), grupos = [], mesHoje = hoje.slice(0, 7);
+    const txs = S.tx.filter(t => t.parcela && t.parcela.total > 1 && t.valor < 0 && !t.ignorar)
+      .sort((a, b) => a.parcela.n - b.parcela.n || a.data.localeCompare(b.data));
+    for (const t of txs) {
+      const inicio = somaMes(mesDe(S, t, ix), 1 - t.parcela.n), v = -t.valor, k = chave(t.desc);
+      const g = grupos.find(g => g.conta === t.conta && g.total === t.parcela.total && g.chave === k &&
+        Math.abs(g.valor - v) <= Math.max(0.1, v * 0.02) && Math.abs(difMes(g.inicio, inicio)) <= 1 && !g.vistas.has(t.parcela.n));
+      if (g) { g.vistas.add(t.parcela.n); g.meses.add(mesDe(S, t, ix)); g.valor = v; g.inicio = inicio; }
+      else grupos.push({ id: 'g' + t.id, nome: nomeLimpo(t), chave: k, conta: t.conta, total: t.parcela.total, valor: v, inicio, vistas: new Set([t.parcela.n]), meses: new Set([mesDe(S, t, ix)]), auto: true });
+    }
+    for (const p of S.parcelamentos || []) {
+      const jaTem = grupos.some(g => g.auto && g.total === p.total && Math.abs(g.valor - p.valor) <= Math.max(0.1, p.valor * 0.02) && Math.abs(difMes(g.inicio, p.inicio)) <= 1);
+      if (!jaTem) grupos.push({ id: p.id, nome: p.nome, conta: p.conta, total: p.total, valor: p.valor, inicio: p.inicio, vistas: new Set(), meses: new Set(), auto: false });
+    }
+    return grupos.map(g => {
+      const fim = somaMes(g.inicio, g.total - 1);
+      const atual = Math.min(g.total, Math.max(0, difMes(g.inicio, mesHoje) + 1)); // parcela deste mês
+      const faltamDepois = Math.max(0, g.total - atual);
+      return { ...g, fim, atual, faltam: faltamDepois, restante: arred(faltamDepois * g.valor), encerrado: fim < mesHoje };
+    }).sort((a, b) => a.fim.localeCompare(b.fim) || b.valor - a.valor);
+  }
+  const parcelasNoMes = (lista, mes) => lista.filter(g => g.inicio <= mes && g.fim >= mes);
+
+  function nomeLimpo(t) {
+    if (t.nome) return t.nome;
+    const pix = /^transfer[eê]ncia (enviada|recebida)(?: pelo pix)?\s*-\s*([^-•]+)/i.exec(t.desc) || /^pix (enviado|recebido)(?: para| de)?\s*[-:]?\s+([^\d•-]{4,})/i.exec(t.desc);
+    if (pix) return (/^env/i.test(pix[1]) ? 'Pix para ' : 'Pix de ') + titulo(pix[2].trim());
+    return t.desc.replace(/\s*[-–]?\s*\(?\bparc(ela)?\b\.?\s*\d{1,2}\s*(\/|de)\s*\d{1,2}\)?/ig, '').replace(/\s+\d{1,2}\/\d{1,2}\s*$/, '').trim() || t.desc;
+  }
+
+  // ---------- Recorrentes ----------
+  // Compra repetida nestas categorias é hábito, não conta fixa
+  const HABITO = ['mercado', 'delivery', 'restaurante', 'transporte', 'compras', 'saque', 'tarifas', 'estorno'];
+  function sugerirRecorrentes(S, hoje) {
+    const ix = indice(S), mapa = new Map(), mesHoje = hoje.slice(0, 7);
+    for (const t of S.tx) {
+      if (t.valor >= 0 || t.ignorar || (t.parcela && t.parcela.total > 1) || t.data > hoje) continue;
+      const cat = ix.cats.get(t.categoria); if (cat && (cat.grupo === 'neutro' || HABITO.includes(cat.id))) continue;
+      const k = chave(t.desc); if (k.length < 3) continue;
+      (mapa.get(k) || mapa.set(k, []).get(k)).push(t);
+    }
+    const out = [];
+    for (const [k, l] of mapa) {
+      if ((S.naoRecorrentes || []).includes(k) || recorrenteDe(S, l[0])) continue;
+      const meses = new Set(l.map(t => t.data.slice(0, 7)));
+      const conhecido = STREAMINGS.test(k) || l.some(t => t.categoria === 'assinaturas');
+      const cat = ix.cats.get(l[l.length - 1].categoria) || {};
+      const fixa = cat.grupo === 'fixas';
+      if (meses.size < (conhecido ? 2 : 3) || l.length / meses.size > 1.25) continue;
+      l.sort((a, b) => a.data.localeCompare(b.data));
+      const ult = l[l.length - 1];
+      if (difMes(ult.data.slice(0, 7), mesHoje) > 1) continue;
+      const vs = l.slice(-4).map(t => -t.valor), med = soma(vs) / vs.length;
+      if (vs.some(v => Math.abs(v - med) > med * (fixa ? 0.6 : 0.15))) continue;
+      const dias = l.slice(-4).map(t => +t.data.slice(8)), alcance = Math.max(...dias) - Math.min(...dias);
+      if (Math.min(alcance, 30 - alcance) > 6) continue;
+      out.push({ chave: k, nome: titulo(nomeLimpo(ult)), valor: arred(-ult.valor), dia: +ult.data.slice(8), tipo: fixa || !conhecido && !['assinaturas', 'lazer'].includes(ult.categoria) ? 'fixas' : 'assinaturas', categoria: ult.categoria, vezes: meses.size });
+    }
+    return out.sort((a, b) => b.valor - a.valor);
+  }
+  const titulo = (s) => s === s.toUpperCase() ? s.toLowerCase().replace(/(^|\s)\S/g, c => c.toUpperCase()) : s;
+
+  function aumentos(S) {
+    return (S.recorrentes || []).filter(r => r.tipo === 'assinaturas').map(r => {
+      const l = S.tx.filter(t => { const x = recorrenteDe(S, t); return x && x.id === r.id; }).sort((a, b) => a.data.localeCompare(b.data));
+      if (l.length < 2) return null;
+      const de = -l[l.length - 2].valor, para = -l[l.length - 1].valor;
+      return para > de * 1.03 ? { rec: r, de, para, data: l[l.length - 1].data } : null;
+    }).filter(Boolean);
+  }
+
+  // ---------- Previsões ----------
+  function rendaPrevista(S, mes) {
+    if (S.config && +S.config.renda > 0) return +S.config.renda;
+    const v = [1, 2, 3].map(i => resumo(S, somaMes(mes, -i)).entrou).filter(x => x > 0);
+    return v.length ? arred(soma(v) / v.length) : 0;
+  }
+  function aVencer(S, hoje) { // o que ainda vai cair neste mês
+    const mes = hoje.slice(0, 7), r = resumo(S, mes), out = [];
+    for (const rec of S.recorrentes || []) {
+      if (rec.inativo || r.recsVistos.has(rec.id)) continue;
+      out.push({ nome: rec.nome, valor: rec.valor, data: mes + '-' + p2(Math.min(+rec.dia || 1, diasNoMes(mes))), tipo: rec.tipo });
+    }
+    const ct = indice(S).ct;
+    for (const g of parcelasNoMes(parcelamentos(S, hoje), mes)) {
+      if (g.meses.has(mes)) continue;
+      const c = ct.get(g.conta);
+      out.push({ nome: `${g.nome} (${g.atual}/${g.total})`, valor: g.valor, data: mes + '-' + p2(Math.min((c && +c.vence) || diasNoMes(mes), diasNoMes(mes))), tipo: 'parcelas' });
+    }
+    return out.sort((a, b) => a.data.localeCompare(b.data));
+  }
+  function podeGastar(S, hoje) {
+    const mes = hoje.slice(0, 7), r = resumo(S, mes), prev = rendaPrevista(S, mes);
+    const renda = Math.max(r.entrou, prev), falta = soma(aVencer(S, hoje), x => x.valor);
+    const valor = arred(renda - r.saiu - Math.max(0, r.guardado) - falta);
+    const dias = diasNoMes(mes) - +hoje.slice(8) + 1;
+    return { valor, porDia: arred(Math.max(0, valor) / dias), dias, renda, falta, temRenda: renda > 0 };
+  }
+  function futuro(S, hoje, n) {
+    const ps = parcelamentos(S, hoje), recs = (S.recorrentes || []).filter(r => !r.inativo), mes = hoje.slice(0, 7);
+    const renda = rendaPrevista(S, mes) || resumo(S, mes).entrou;
+    const fixas = soma(recs.filter(r => r.tipo === 'fixas'), r => +r.valor), assin = soma(recs.filter(r => r.tipo === 'assinaturas'), r => +r.valor);
+    return Array.from({ length: n || 12 }, (_, i) => {
+      const m = somaMes(mes, i + 1), l = parcelasNoMes(ps, m), parcelas = soma(l, g => g.valor);
+      const total = arred(parcelas + fixas + assin);
+      return { mes: m, parcelas, fixas, assinaturas: assin, total, renda, livre: arred(renda - total), terminam: ps.filter(g => g.fim === m) };
+    });
+  }
+
+  // ---------- Por que não sobra ----------
+  function diagnostico(S, mes, hoje, fmt) {
+    const R = fmt || (v => 'R$ ' + v.toFixed(2)), out = [], r = resumo(S, mes), ix = indice(S);
+    const atual = mes === hoje.slice(0, 7), dia = atual ? +hoje.slice(8) : 31;
+    const renda = atual ? Math.max(r.entrou, rendaPrevista(S, mes)) : r.entrou;
+    const presos = arred(r.grupos.fixas + r.grupos.parcelas + r.grupos.assinaturas);
+    if (r.semDetalhe > 0) out.push({ peso: 100, tipo: 'aviso', txt: `${R(r.semDetalhe)} são pagamento de fatura sem as compras do cartão. Conecte ou importe o cartão para ver no que foi gasto.` });
+    if (renda > 0 && presos > 0) {
+      const pc = Math.round(presos / renda * 100);
+      if (pc >= 50) out.push({ peso: 90, tipo: 'ruim', txt: `${pc}% da sua renda já sai comprometida com contas fixas, parcelas e assinaturas. São ${R(presos)} antes de qualquer gasto do dia a dia.` });
+      if (r.grupos.parcelas / renda >= 0.2) out.push({ peso: 80, tipo: 'ruim', txt: `Só as parcelas levam ${Math.round(r.grupos.parcelas / renda * 100)}% da renda. Cada parcela nova aperta os próximos meses também.` });
+    }
+    const ant = [1, 2, 3].map(i => somaMes(mes, -i)).filter(m => S.tx.some(t => t.data.slice(0, 7) === m)).map(m => resumo(S, m, dia));
+    if (ant.length >= 2) {
+      const agora = resumo(S, mes, dia);
+      Object.keys(agora.categorias).filter(c => (ix.cats.get(c) || {}).grupo === 'dia' && c !== 'estorno' && c !== 'outros').map(c => {
+        const media = soma(ant, a => a.categorias[c] || 0) / ant.length;
+        return { c, sobe: agora.categorias[c] - media, media };
+      }).filter(x => x.sobe >= 50 && x.sobe >= x.media * 0.2).sort((a, b) => b.sobe - a.sobe).slice(0, 2)
+        .forEach((x, i) => out.push({ peso: 70 - i, tipo: 'ruim', cat: x.c, txt: `${ix.cats.get(x.c).nome} está ${R(arred(x.sobe))} acima da sua média${atual ? ' até este dia do mês' : ''}.` }));
+    }
+    const peq = r.lancamentos.filter(t => { const p = papel(S, t, ix); return p.tipo === 'gasto' && p.grupo === 'dia' && t.valor < 0 && t.valor > -30; });
+    const tp = -soma(peq, t => t.valor);
+    if (peq.length >= 10 && tp >= 100) out.push({ peso: 60, tipo: 'ruim', txt: `${peq.length} compras de menos de R$ 30 somaram ${R(tp)}. Uma a uma quase não aparecem.` });
+    if (r.categorias.tarifas > 0) out.push({ peso: 65, tipo: 'ruim', cat: 'tarifas', txt: `${R(r.categorias.tarifas)} foram para juros e tarifas.` });
+    if (r.grupos.assinaturas > 0) out.push({ peso: 40, tipo: 'info', txt: `Suas assinaturas custam ${R(arred(r.grupos.assinaturas * 12))} por ano no ritmo deste mês.` });
+    if (atual) {
+      for (const a of aumentos(S)) if (difMes(a.data.slice(0, 7), mes) <= 1) out.push({ peso: 55, tipo: 'ruim', txt: `${a.rec.nome} subiu de ${R(a.de)} para ${R(a.para)}.` });
+      const prox = parcelamentos(S, hoje).find(g => !g.encerrado && difMes(mes, g.fim) <= 3);
+      if (prox) out.push({ peso: 35, tipo: 'bom', txt: `${titulo(prox.nome)} termina em ${nomeMes(prox.fim)} e libera ${R(prox.valor)} por mês.` });
+    }
+    const sem = r.categorias.outros || 0;
+    if (r.saiu > 0 && sem / r.saiu > 0.15) out.push({ peso: 85, tipo: 'aviso', cat: 'outros', txt: `${R(sem)} estão sem categoria. Classifique para o diagnóstico ficar certo.` });
+    return out.sort((a, b) => b.peso - a.peso);
+  }
+
+  const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+  const nomeMes = (m) => { const [a, x] = m.split('-'); return MESES[x - 1] + ' de ' + a; };
+
+  // ---------- Open Finance ----------
+  function dePluggy(S, l, conta) {
+    const t = { id: 'p' + l.id, extId: l.id, conta: conta.id, data: l.data, desc: l.desc, valor: arred(l.valor), origem: 'pluggy' };
+    if (l.pendente) t.pendente = true;
+    if (l.catBanco) t.catBanco = l.catBanco;
+    if (conta.tipo === 'cartao') {
+      const p = l.parcela || lerParcela(l.desc);
+      if (p && p.total > 1 && t.valor < 0) t.parcela = p;
+      t.mesFatura = l.mesFatura || mesDaFatura(l.data, conta);
+    }
+    t.categoria = classificar(S, t, conta);
+    return t;
+  }
+  // Junta o que veio do banco. "desde" é o começo do período consultado.
+  function aplicarPluggy(S, conta, lista, desde) {
+    const daConta = S.tx.filter(t => t.conta === conta.id);
+    const r = conciliar(daConta, lista.map(l => dePluggy(S, l, conta)));
+    // O banco pode apagar um lançamento pendente; se sumiu da consulta, some daqui também.
+    const removidos = lista.length ? daConta.filter(t => t.origem === 'pluggy' && t.data > desde && !r.usados.has(t.id)) : [];
+    const fora = new Set(removidos.map(t => t.id));
+    S.tx = S.tx.filter(t => !fora.has(t.id)).concat(r.novos);
+    return { novos: r.novos, atualizados: r.atualizados, removidos };
+  }
+
+  return {
+    CATEGORIAS, GRUPOS, categoriasDe, categoria, arred, soma, somaMes, difMes, diasNoMes, novoId, chave, numero, data, ehData, semAcento, lerParcela, classificar,
+    marcarTransferencias, mesDaFatura, textoDe, lerOFX, lerCSV, faturaInvertida, prepararImportacao, conciliar, indice, mesDe, papel, recorrenteDe, resumo,
+    parcelamentos, parcelasNoMes, nomeLimpo, titulo, sugerirRecorrentes, aumentos, rendaPrevista, aVencer, podeGastar, futuro, diagnostico, nomeMes, aplicarPluggy
+  };
+});
