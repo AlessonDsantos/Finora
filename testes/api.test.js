@@ -7,11 +7,13 @@ Object.assign(process.env, { FIREBASE_PROJECT_ID: 'proj', EMAIL_PERMITIDO: 'eu@x
 const b = (o) => Buffer.from(JSON.stringify(o)).toString('base64url'), agora = Math.floor(Date.now() / 1000);
 const token = (x, alg) => { const t = b({ alg: alg || 'RS256', kid: 'k1' }) + '.' + b({ aud: 'proj', iss: 'https://securetoken.google.com/proj', sub: 'u', iat: agora - 5, exp: agora + 999, email: 'eu@x.com', email_verified: true, ...x }); return t + '.' + crypto.sign('RSA-SHA256', Buffer.from(t), k).toString('base64url'); };
 const ID = '11111111-2222-3333-4444-555555555555';
+const DELA = '99999999-2222-3333-4444-555555555555';
 let chamadas = [], auth = [];
-global.fetch = async (u) => {
+global.fetch = async (u, o) => {
   chamadas.push(u); const ok = (j) => ({ ok: true, status: 200, json: async () => j });
   if (u.includes('googleapis')) return ok({ k1: c });
-  if (u.endsWith('/auth')) { const a = auth.shift(); return a ? { ok: false, status: a[0], json: async () => ({ codeDescription: a[1] }) } : ok({ apiKey: 'z' }); }
+  if (u.endsWith('/auth')) { const a = auth.shift(); return a ? { ok: false, status: a[0], json: async () => ({ codeDescription: a[1] }) } : ok({ apiKey: JSON.parse(o.body).clientId }); }
+  if (u.includes('/items/') && u.endsWith(DELA) && o.headers['X-API-KEY'] !== 'dela') return { ok: false, status: 404, json: async () => ({}) };
   if (u.includes('/items/')) return ok({ status: 'UPDATED', connector: { name: 'MeuPluggy' }, lastUpdatedAt: '2026-12-19T10:00:00Z' });
   if (u.includes('/accounts')) return ok({ results: [{ id: ID, type: 'CREDIT', name: 'Cartão', number: '1234567812349876', balance: 10, taxNumber: '123', owner: 'X', creditData: { balanceCloseDate: '2026-12-03T00:00:00.000Z', balanceDueDate: '2026-12-10T00:00:00.000Z' } }] });
   return u.includes('after=') ? ok({ next: null, results: [{ id: 't2', date: '2026-12-02T01:30:00.000Z', amount: -30, description: 'Estorno' }] })
@@ -45,4 +47,15 @@ test('lançamentos: páginas, sinais, parcela e fuso', async () => {
 test('conta: o tipo define o sinal', () => {
   assert.equal(api._teste.lancamento({ type: 'DEBIT', amount: 50, date: '2026-12-01', description: 'x' }).valor, -50);
   assert.equal(api._teste.lancamento({ type: 'CREDIT', amount: 50, date: '2026-12-01', description: 'x' }).valor, 50);
+});
+
+test('banco de outra pessoa: explica o que falta e depois acha com as chaves dela', async () => {
+  const p = (x) => pedir({ acao: 'conexao', itemId: DELA, ...x }, token());
+  assert.match((await p()).j.erro, /PLUGGY_CLIENT_ID_2/);
+  process.env.PLUGGY_CLIENT_ID_2 = 'dela'; assert.match((await p()).j.erro, /Faltam PLUGGY_CLIENT_ID_2/);
+  process.env.PLUGGY_CLIENT_SECRET_2 = 's';
+  const r = await p(); assert.equal(r.s, 200); assert.equal(r.j.titular, 2);
+  assert.equal((await pedir({ acao: 'conexao', itemId: ID }, token())).j.titular, 1);
+  assert.equal((await p({ titular: 1 })).j.titular, 2, 'acha mesmo com a dica errada');
+  assert.equal((await pedir({ acao: 'lancamentos', contaId: ID, desde: '2026-01-01', titular: 2 }, token())).s, 200);
 });

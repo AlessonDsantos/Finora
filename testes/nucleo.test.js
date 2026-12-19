@@ -86,3 +86,7 @@ test('categorias comuns', () => {
   assert.equal(c('Transferência enviada pelo Pix - FULANO', -5), 'pessoas'); assert.equal(c('Aplicação RDB', -5), 'guardado'); assert.equal(c('Pagamento recebido', 5, 2), 'fatura');
   S.regras = [{ chave: 'FULANO', categoria: 'moradia' }]; assert.equal(c('Transferência enviada pelo Pix - FULANO', -5), 'moradia');
 });
+test('nomes dos dois donos são reconhecidos', () => {
+  const S = base({ config: { nome: 'José da Silva, Maria de Souza' } }), c = (d) => N.classificar(S, { desc: d, valor: -5 }, S.contas[0]);
+  assert.equal(c('Pix enviado - MARIA DE SOUZA'), 'transferencia'); assert.equal(c('Pix enviado - JOSE DA SILVA'), 'transferencia'); assert.equal(c('Pix enviado - PEDRO LIMA'), 'pessoas');
+});

@@ -145,8 +145,8 @@
     const regra = (S.regras || []).filter(r => r.chave && (ch === r.chave || (r.chave.length >= 4 && ch.includes(r.chave))))
       .sort((a, b) => b.chave.length - a.chave.length)[0];
     if (regra) return regra.categoria;
-    const nome = semAcento(S.config && S.config.nome).toUpperCase().trim();
-    if (!cartao && nome.split(' ').length >= 2 && k.includes(nome)) return 'transferencia';
+    const nomes = semAcento(S.config && S.config.nome).toUpperCase().split(/[,;]/).map(n => n.replace(/\s+/g, ' ').trim());
+    if (!cartao && nomes.some(n => n.split(' ').length >= 2 && k.includes(n))) return 'transferencia';
     if (tx.catBanco) {
       const c = DO_PLUGGY.find(x => x[0].test(tx.catBanco));
       if (c && ['fatura', 'transferencia', 'salario'].includes(c[1]) && !(cartao && c[1] !== 'fatura')) return c[1];

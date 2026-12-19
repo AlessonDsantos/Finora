@@ -1,6 +1,6 @@
 # Finora
 
-App de finanças para descobrir para onde o dinheiro vai. Versão 1.2.
+App de finanças para descobrir para onde o dinheiro vai. Versão 1.3.
 
 ## Testar no computador antes de publicar
 
@@ -51,6 +51,16 @@ Quem cria conta com e-mail e senha precisa confirmar o e-mail antes de entrar.
 5. No celular, abra o mesmo endereço e use "Adicionar à tela inicial".
 
 O app busca lançamentos ao abrir, se a última busca tiver mais de 6 horas. O Meu Pluggy renova os dados uma vez por dia.
+
+## Bancos de outra pessoa da casa
+
+O Meu Pluggy só libera contas do CPF verificado. Por isso cada pessoa cria o próprio Meu Pluggy e autoriza os próprios bancos.
+
+1. Na Vercel, crie `PLUGGY_CLIENT_ID_2` e `PLUGGY_CLIENT_SECRET_2` com as chaves dela e faça um redeploy. Para uma terceira e quarta pessoa, use `_3` e `_4`.
+2. No Finora, conecte o banco com o Item ID dela. O app descobre sozinho de quem é.
+3. Em Ajustes, coloque os dois nomes completos, separados por vírgula.
+
+Quem entra no seu Finora vê os lançamentos de todos os bancos conectados nele.
 
 ## Como ele calcula
 

@@ -175,7 +175,7 @@
         <div class="linha-bt"><button class="bt forte" data-acao="conectar">Conectar banco</button>${S.conexoes.length ? `<button class="bt" data-acao="sincronizar" ${ui.sinc ? 'disabled' : ''}>${ui.sinc ? 'Buscando…' : 'Buscar agora'}</button>` : ''}</div></div></section>
       <section class="folha ajuste"><header><h2>Importar arquivo</h2><p class="fraca">Aceita OFX e CSV, de conta ou de cartão. Pode importar o mesmo arquivo de novo: nada entra repetido.</p></header><div class="corpo"><div class="linha-bt"><button class="bt" data-acao="importar">Escolher arquivo</button></div></div></section>
       <section class="folha ajuste"><header><h2>Contas e cartões</h2></header><div class="corpo">${S.contas.length ? `<ul class="lista">${S.contas.map(x => `<li><button class="item" data-acao="conta" data-id="${e(x.id)}"><span class="n">${e(x.nome)}</span><span class="v">${x.tipo === 'banco' && x.saldo != null ? R(x.saldo) : ''}</span><small>${x.tipo === 'cartao' ? (x.vence ? `Fecha dia ${x.fecha || '?'}, vence dia ${x.vence}` : 'Informe fechamento e vencimento') : 'Conta'}</small></button></li>`).join('')}</ul>` : '<p class="fraca">Aparecem aqui quando você conecta ou importa.</p>'}</div></section>
-      <section class="folha ajuste"><header><h2>Como calcular</h2></header><div class="corpo"><form class="form" data-form="config"><label>Seu nome completo, como aparece no extrato<input name="nome" value="${e(c.nome)}" autocomplete="name"></label><p class="fraca pequena" style="margin-top:-.6rem">Serve para reconhecer transferências entre suas próprias contas.</p>
+      <section class="folha ajuste"><header><h2>Como calcular</h2></header><div class="corpo"><form class="form" data-form="config"><label>Nome completo dos donos das contas, como aparece no extrato<input name="nome" placeholder="Separe com vírgula se houver mais de um" value="${e(c.nome)}" autocomplete="name"></label><p class="fraca pequena" style="margin-top:-.6rem">Serve para reconhecer transferências entre as contas da casa, que não são gasto nem renda.</p>
         <label>Renda mensal líquida<input name="renda" inputmode="decimal" value="${c.renda ? String(c.renda).replace('.', ',') : ''}" placeholder="Em branco, usa a média dos últimos 3 meses"></label>
         <label>Compras à vista no cartão contam<select name="modoCartao"><option value="compra">no mês da compra</option><option value="fatura" ${c.modoCartao === 'fatura' ? 'selected' : ''}>no mês em que a fatura vence</option></select></label><div><button class="bt forte">Salvar</button></div></form></div></section>
       <section class="folha ajuste"><header><h2>Categorias</h2><p class="fraca">Crie só se as prontas não servirem.</p></header><div class="corpo">${S.categorias.length ? `<ul class="lista">${S.categorias.map(x => `<li><div class="item"><span class="n">${e(x.nome)}</span><button class="bt perigo" data-acao="apagar-cat" data-id="${e(x.id)}">Apagar</button><small>${N.GRUPOS[x.grupo]}</small></div></li>`).join('')}</ul>` : ''}<form class="form" data-form="categoria"><div class="par"><label>Nome<input name="nome" required maxlength="40"></label><label>Entra em<select name="grupo"><option value="dia">Dia a dia</option><option value="fixas">Contas fixas</option><option value="assinaturas">Assinaturas</option></select></label></div><div><button class="bt">Criar categoria</button></div></form>
@@ -378,7 +378,7 @@
       if (!k) { const mesmas = r.contas.filter(x => x.tipo === c.tipo).length > 1; k = { id: N.novoId(), tipo: c.tipo, banco, nome: `${banco} ${c.tipo === 'cartao' ? 'cartão' : 'conta'}${mesmas && c.final ? ' ' + c.final : ''}` }; S.contas.push(k); }
       mapa[c.id] = k.id;
     });
-    S.conexoes.push({ id: itemId, banco, mapa, ultima: null }); pendenteCon = null; salvarGeral(); ui.tela = 'inicio';
+    S.conexoes.push({ id: itemId, banco, mapa, titular: r.titular || 1, ultima: null }); pendenteCon = null; salvarGeral(); ui.tela = 'inicio';
     setTimeout(() => sincronizar(false));
   }
   async function sincronizar(calado) {
@@ -388,11 +388,11 @@
     for (const { id } of [...S.conexoes]) {
       let con = S.conexoes.find(c => c.id === id); if (!con) continue;
       try {
-        const r = await ponte({ acao: 'conexao', itemId: id });
+        const r = await ponte({ acao: 'conexao', itemId: id, titular: con.titular || 1 });
         const pr = problema(r); if (pr) throw new Error(pr);
         const d = new Date(); d.setDate(d.getDate() - (con.ultima ? 60 : 365)); const desde = d.toLocaleDateString('en-CA');
         const pacotes = [];
-        for (const c of r.contas) if (con.mapa[c.id]) pacotes.push([c, (await ponte({ acao: 'lancamentos', contaId: c.id, cartao: c.tipo === 'cartao', desde })).lancamentos]);
+        for (const c of r.contas) if (con.mapa[c.id]) pacotes.push([c, (await ponte({ acao: 'lancamentos', titular: r.titular || 1, contaId: c.id, cartao: c.tipo === 'cartao', desde })).lancamentos]);
         if (loja !== dono) return;
         con = S.conexoes.find(c => c.id === id); if (!con) continue; // os dados podem ter sido recarregados durante a busca
         const salvar = new Set();
@@ -404,7 +404,7 @@
           novos += a.novos.length; a.novos.concat(a.atualizados).forEach(t => salvar.add(t)); await apagarTx(a.removidos);
         }
         N.marcarTransferencias(S).forEach(t => salvar.add(t));
-        con.ultima = new Date().toISOString(); con.atualizadoEm = r.atualizadoEm; con.venceEm = r.venceEm; delete con.erro;
+        con.titular = r.titular || 1; con.ultima = new Date().toISOString(); con.atualizadoEm = r.atualizadoEm; con.venceEm = r.venceEm; delete con.erro;
         await salvarTx([...salvar]);
       } catch (x) { if (loja !== dono) return; erros++; con = S.conexoes.find(c => c.id === id); if (con) con.erro = x.message; }
       await salvarGeral();
