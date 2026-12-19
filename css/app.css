@@ -209,3 +209,5 @@ body:not(.sem-menu) #instalar { bottom: calc(4.75rem + env(safe-area-inset-botto
 .alertas { display: grid; gap: 1.1rem; } .alertas div { display: flex; justify-content: space-between; gap: 1rem; font-size: 1.1rem; } .alertas .t { display: block; height: .7rem; border-radius: .35rem; background: var(--trilho); overflow: hidden; margin: .35rem 0; } .alertas .t i { display: block; height: 100%; width: var(--larg); background: var(--cor); }
 .reserva .barra > small:first-of-type { text-align: left; font: 400 .875rem var(--texto); } .barra > small { font-size: .875rem; }
 @media (max-width: 62rem) { .inicio .depois { order: 1; } .inicio .motivo { order: 2; } }
+
+.regras { gap: 0; } .regras > div { display: grid; gap: .7rem; padding: 1.25rem 0; border-top: 1px solid var(--linha); } .regras > div:first-child { border-top: 0; padding-top: 0; } .regras > div:last-child { padding-bottom: 0; } .regras p { max-width: 62ch; } .regras select { min-width: 0; width: 100%; text-overflow: ellipsis; } .regras > div > button { justify-self: start; }

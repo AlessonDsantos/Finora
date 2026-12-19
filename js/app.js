@@ -229,9 +229,11 @@
       ${S.titulares.length ? `<section class="folha ajuste"><header><h2>Pessoas</h2><p class="fraca">De quem são os bancos. Cada pessoa usa as próprias chaves do Meu Pluggy.</p></header><div class="corpo"><ul class="lista">${S.titulares.map(t => `<li><div class="item pessoa"><span class="n">${avatar(t.id, 'mini')}${e(t.nome)}</span><span class="linha-bt"><button class="bt" data-acao="editar-pessoa" data-id="${e(t.id)}" aria-label="Editar ${e(t.nome)}">Editar</button><button class="bt" data-acao="chaves" data-id="${e(t.id)}" aria-label="Trocar chaves de ${e(t.nome)}">Trocar chaves</button><button class="bt perigo" data-acao="tirar-chaves" data-id="${e(t.id)}" aria-label="Remover ${e(t.nome)}">Remover</button></span><small>${+t.renda ? `Renda de ${R(t.renda)}` : 'Renda pela média dos últimos meses'}</small></div></li>`).join('')}</ul><div><button class="bt" data-acao="chaves">Adicionar pessoa</button></div></div></section>` : ''}
       <section class="folha ajuste"><header><h2>Importar arquivo</h2><p class="fraca">Aceita OFX e CSV, de conta ou de cartão. Pode importar o mesmo arquivo de novo: nada entra repetido.</p></header><div class="corpo"><div class="linha-bt"><button class="bt" data-acao="importar">Escolher arquivo</button></div></div></section>
       <section class="folha ajuste"><header><h2>Contas e cartões</h2></header><div class="corpo">${S.contas.length ? `<ul class="lista">${S.contas.map(x => `<li><button class="item" data-acao="conta" data-id="${e(x.id)}"><span class="n">${e(x.nome)}</span><span class="v">${x.tipo === 'banco' && x.saldo != null ? R(x.saldo) : ''}</span><small>${x.tipo === 'cartao' ? (x.vence ? `Fecha dia ${x.fecha || '?'}, vence dia ${x.vence}` : 'Informe fechamento e vencimento') : 'Conta'}${S.titulares.length ? (N.donoDaConta(S, x.id) ? ', de ' + e(nomeP(N.donoDaConta(S, x.id))) : ', sem pessoa definida') : ''}</small></button></li>`).join('')}</ul>` : '<p class="fraca">Aparecem aqui quando você conecta ou importa.</p>'}</div></section>
-      <section class="folha ajuste"><header><h2>Como calcular</h2></header><div class="corpo"><form class="form" data-form="config"><label>Nome completo dos donos das contas, como aparece no extrato<input name="nome" placeholder="Separe com vírgula se houver mais de um" value="${e(c.nome)}" autocomplete="name"></label><p class="fraca pequena" style="margin-top:-.6rem">Serve para reconhecer transferências entre as contas da casa, que não são gasto nem renda.</p>
-        ${varias() ? '<div><button type="button" class="bt" data-acao="renda">Renda de cada pessoa</button></div>' : `<label>Renda mensal líquida<input name="renda" inputmode="decimal" value="${c.renda ? String(c.renda).replace('.', ',') : ''}" placeholder="Em branco, usa a média dos últimos 3 meses"></label>`}
-        <label>Compras à vista no cartão contam<select name="modoCartao"><option value="compra">no mês da compra</option><option value="fatura" ${c.modoCartao === 'fatura' ? 'selected' : ''}>no mês em que a fatura vence</option></select></label><div><button class="bt forte">Salvar</button></div></form></div></section>
+      <section class="folha ajuste"><header><h2>Acertar as contas</h2><p class="fraca">Três informações que deixam os totais mais certos. O app funciona sem elas: ajuste se algum número parecer errado.</p></header><div class="corpo"><form class="form regras" data-form="config">
+        <div><h3>Pix entre contas da casa</h3><p class="fraca">Mandar dinheiro de um banco seu para outro, ou para quem divide o Finora com você, não é gasto: o dinheiro continua na casa. Com os nomes completos, o app reconhece esses Pix e deixa fora dos gastos e das entradas.</p><label>Nome completo de cada pessoa, como aparece no Pix<input name="nome" placeholder="Ex.: Ana Souza Lima, João Lima" value="${e(c.nome)}" autocomplete="off"></label><p class="fraca pequena">Separe os nomes com vírgula. Só o primeiro nome não basta.</p></div>
+        <div><h3>Quanto entra por mês</h3><p class="fraca">O app usa a renda para calcular quanto sobra. Sem ela, usa a média dos últimos 3 meses.</p>${varias() ? '<div><button type="button" class="bt" data-acao="renda">Informar a renda de cada pessoa</button></div>' : `<label>Renda mensal, já com os descontos<input name="renda" inputmode="decimal" value="${c.renda ? String(c.renda).replace('.', ',') : ''}" placeholder="Em branco, usa a média"></label>`}</div>
+        <div><h3>Em que mês entra a compra do cartão</h3><p class="fraca">Exemplo: você compra em 28 de março e a fatura vence em 10 de abril. O gasto aparece em março ou em abril? Compras parceladas não mudam: cada parcela entra no mês da sua fatura.</p><label>Compras à vista no cartão entram<select name="modoCartao"><option value="compra">no mês da compra (março)</option><option value="fatura" ${c.modoCartao === 'fatura' ? 'selected' : ''}>no mês da fatura (abril)</option></select></label></div>
+        <div><button class="bt forte">Salvar</button></div></form></div></section>
       <section class="folha ajuste"><header><h2>Categorias</h2><p class="fraca">Crie só se as prontas não servirem.</p></header><div class="corpo">${S.categorias.length ? `<ul class="lista">${S.categorias.map(x => `<li><div class="item"><span class="n">${e(x.nome)}</span><button class="bt perigo" data-acao="apagar-cat" data-id="${e(x.id)}">Apagar</button><small>${N.GRUPOS[x.grupo]}</small></div></li>`).join('')}</ul>` : ''}<form class="form" data-form="categoria"><div class="par"><label>Nome<input name="nome" required maxlength="40"></label><label>Entra em<select name="grupo"><option value="dia">Dia a dia</option><option value="fixas">Contas fixas</option><option value="assinaturas">Assinaturas</option></select></label></div><div><button class="bt">Criar categoria</button></div></form>
         ${S.regras.length ? `<details><summary>${S.regras.length} regra${S.regras.length > 1 ? 's' : ''} que o app aprendeu com você</summary><ul class="lista">${S.regras.map((x, i) => `<li><div class="item"><span class="n">${e(N.titulo(x.chave))}</span><button class="bt" data-acao="apagar-regra" data-i="${i}">Esquecer</button><small>${e(N.categoria(S, x.categoria).nome)}</small></div></li>`).join('')}</ul></details>` : ''}</div></section>
       ${blocoAvisos()}
@@ -534,7 +536,7 @@
       await salvarGeral();
     }
     ui.sinc = false; if (!$('#janela').open) desenhar();
-    if (!$('#janela').open) mostrarAlertas();
+    if (!$('#janela').open) aoAbrir();
     if (!calado || novos) recado(erros ? 'Algum banco não atualizou. Veja o aviso no topo.' : novos ? `${novos} lançamentos novos do banco.` : 'Tudo em dia. Nenhum lançamento novo.');
   }
 
@@ -600,6 +602,7 @@
     if (r === false) return; // a próxima janela já está abrindo
     if (naJanela) fechar(); desenhar();
     if (fm.dataset.form === 'novo') mostrarAlertas();
+    if (fm.dataset.form === 'limites') convidarAvisos(true).catch(x => console.warn(x.message));
   });
   document.addEventListener('input', (ev) => { if (ev.target.id === 'busca') { ui.busca = ev.target.value; ui.limite = 80; $('#lista').innerHTML = listaTx(); } });
   document.addEventListener('change', (ev) => {
@@ -649,6 +652,20 @@
     const passou = a.novos.some(x => x.nivel === 100);
     abrir(passou ? 'Limite atingido' : 'Limite perto do fim', `<ul class="alertas">${a.novos.map(x => `<li style="--cor:${corNivel(x)}"><div><b>${e(x.nome)}</b><b class="${x.nivel === 100 ? 'ruim' : 'aviso'}">${Math.round(x.uso * 100)}%</b></div><span class="t"><i style="--larg:${Math.min(100, x.uso * 100)}%"></i></span><p>${R(x.gasto)} de ${R(x.limite)}. ${falta(x)}${x.nivel === 80 ? ` até o fim do mês` : ''}.</p></li>`).join('')}</ul><div class="linha-bt"><button class="bt forte" data-acao="fechar">Entendi</button><button class="bt" data-acao="alerta-gastos">Ver gastos</button></div>${loja.tipo === 'nuvem' && temPush() && Notification.permission === 'default' ? '<p class="fraca pequena">Quer saber sem abrir o app? <button class="texto" data-acao="push-ligar">Ativar avisos neste aparelho</button></p>' : ''}`);
   }
+  // Convite para ligar os avisos: ao salvar um teto ou limite e, para quem já tem limite, uma vez ao abrir. O pedido do celular só vem depois do toque.
+  const CA = 'financas-avisos-depois', CX = 'financas-avisos-convite', TRINTA = 30 * 864e5;
+  const esperando = (k) => { try { return Date.now() < +localStorage.getItem(k); } catch (x) { return false; } };
+  const adiar = (k) => { try { localStorage.setItem(k, Date.now() + TRINTA); } catch (x) { /* ok */ } };
+  async function convidarAvisos(salvou) {
+    const livre = () => S && loja && loja.tipo === 'nuvem' && !$('#janela').open;
+    if (!livre() || !(+S.config.teto > 0 || Object.keys(S.limites).length) || esperando(CA) || (!salvou && esperando(CX))) return;
+    const instalar = !temPush() && ehIOS && !instalado();
+    if (!instalar && (!temPush() || Notification.permission === 'denied')) return;
+    if (!instalar) { await conferirPush(); if (pushAtivo || !livre()) return; }
+    adiar(CX);
+    abrir('Quer que o Finora avise você?', `<p>Você recebe uma notificação quando o gasto chegar a 80% de um limite e quando atingir o total. A verificação é feita uma vez por dia, de manhã.</p>${instalar ? `<p><b>No iPhone, instale o Finora primeiro.</b> Depois, abra pelo ícone novo: a opção de ativar aparece lá.</p>${passosIOS()}` : '<p class="fraca pequena">A notificação não mostra valores. Dá para desligar em Ajustes.</p>'}<div class="linha-bt">${instalar ? '<button class="bt forte" data-acao="fechar">Entendi</button>' : '<button class="bt forte" data-acao="push-ligar">Ativar avisos</button>'}<button class="bt" data-acao="avisos-depois">Agora não</button></div>`);
+  }
+  const aoAbrir = () => { mostrarAlertas(); convidarAvisos(false).catch(x => console.warn(x.message)); };
   const aparelho = () => { let i = localStorage.getItem('financas-aparelho'); if (!i) { i = 'a' + Math.random().toString(36).slice(2, 12); localStorage.setItem('financas-aparelho', i); } return i; };
   const ponteAvisos = (c) => ponte(c, '/api/avisos');
   const bytes = (b64) => Uint8Array.from(atob(b64.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
@@ -664,11 +681,12 @@
   }
   const semVolta = (x) => { console.error(x); recado(x.message || 'Não consegui concluir.'); };
   Object.assign(ACOES, {
+    'avisos-depois'() { adiar(CA); fechar(); },
     'alerta-gastos'() { fechar(); ui.tela = 'gastos'; ui.cat = ''; ui.pessoa = ''; desenhar(); scrollTo(0, 0); },
     async 'push-ligar'(b) {
       b.disabled = true;
       try {
-        if (await Notification.requestPermission() !== 'granted') { recado('Sem a permissão, os avisos ficam desligados.'); return desenhar(); } // primeiro a permissão: o iPhone exige que venha direto do toque
+        if (await Notification.requestPermission() !== 'granted') { fechar(); recado('Sem a permissão, os avisos ficam desligados.'); return desenhar(); } // primeiro a permissão: o iPhone exige que venha direto do toque
         const c = await ponteAvisos({ acao: 'chave' }), w = await navigator.serviceWorker.ready, velha = await w.pushManager.getSubscription();
         if (velha) await velha.unsubscribe();
         const sub = (await w.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: bytes(c.chave) })).toJSON();
@@ -689,7 +707,7 @@
     if (!$('#janela').open && document.activeElement.id !== 'busca' && !(document.activeElement.form && $('#tela').contains(document.activeElement))) desenhar();
     if (primeira) conferirPush().catch(x => console.warn(x.message));
     if (primeira && new URLSearchParams(location.search).has('novo')) formNovo();
-    if (doServidor && !sincAuto && loja.tipo === 'nuvem') { sincAuto = true; if (S.conexoes.some(c => !c.ultima || Date.now() - Date.parse(c.ultima) > 6 * 36e5)) setTimeout(() => sincronizar(true)); else setTimeout(mostrarAlertas); }
+    if (doServidor && !sincAuto && loja.tipo === 'nuvem') { sincAuto = true; if (S.conexoes.some(c => !c.ultima || Date.now() - Date.parse(c.ultima) > 6 * 36e5)) setTimeout(() => sincronizar(true)); else setTimeout(aoAbrir); }
   }
   // ---------- Login ----------
   function telaCheia(html) {

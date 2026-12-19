@@ -65,7 +65,7 @@ Quem administra o Firebase consegue ver os lançamentos de todos os usuários pe
 ## Teto, limites, reserva e avisos
 
 - Teto geral soma todos os gastos do mês. Limites são por categoria, quantas você quiser. Valem para a casa toda.
-- O app avisa em 80% e em 100%, uma vez cada por mês: em uma janela ao abrir e, se ligado em Ajustes, por notificação.
+- O app avisa em 80% e em 100%, uma vez cada por mês: em uma janela ao abrir e, se ligado, por notificação. O convite para ligar aparece ao salvar um teto ou limite (e uma vez ao abrir, para quem já tem limite); “Agora não” adia por 30 dias.
 - A verificação das notificações roda uma vez por dia, perto das 9h. No iPhone, só funciona com o Finora instalado.
 - Reserva: usa o saldo guardado que o banco informa. Se o banco não informar, parte do valor que você digitar e acompanha os lançamentos em "Dinheiro guardado".
 
