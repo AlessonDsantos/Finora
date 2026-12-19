@@ -145,7 +145,7 @@
     const regra = (S.regras || []).filter(r => r.chave && (ch === r.chave || (r.chave.length >= 4 && ch.includes(r.chave))))
       .sort((a, b) => b.chave.length - a.chave.length)[0];
     if (regra) return regra.categoria;
-    const nomes = semAcento(S.config && S.config.nome).toUpperCase().split(/[,;]/).map(n => n.replace(/\s+/g, ' ').trim());
+    const nomes = semAcento([S.config && S.config.nome].concat((S.titulares || []).map(t => t.nome)).filter(Boolean).join(',')).toUpperCase().split(/[,;]/).map(n => n.replace(/\s+/g, ' ').trim());
     if (!cartao && nomes.some(n => n.split(' ').length >= 2 && k.includes(n))) return 'transferencia';
     if (tx.catBanco) {
       const c = DO_PLUGGY.find(x => x[0].test(tx.catBanco));

@@ -51,7 +51,7 @@
   }
   const fechar = () => { const j = $('#janela'); if (j.open) j.close(); };
   const geral = () => { const { tx, ...g } = S; return g; };
-  const falhou = (x) => { console.error(x); recado('Não consegui salvar: ' + (x.code === 'permission-denied' ? 'as regras do Firestore bloquearam (passo 2 do guia).' : x.message)); };
+  const falhou = (x) => { console.error(x); recado('Não consegui salvar: ' + (x.code === 'permission-denied' ? 'as regras do Firestore bloquearam (veja o guia).' : x.message)); };
   const salvarGeral = () => loja.geral(geral()).catch(falhou);
   const salvarTx = (l) => l.length ? loja.salvar(l).catch(falhou) : null;
   const apagarTx = (l) => l.length ? loja.apagar(l).catch(falhou) : null;
@@ -173,6 +173,7 @@
       <section class="folha ajuste"><header><h2>Bancos conectados</h2><p class="fraca">Pelo Meu Pluggy (Open Finance). O app só lê, nunca movimenta dinheiro.</p></header><div class="corpo">
         ${S.conexoes.length ? `<ul class="lista">${S.conexoes.map(x => `<li><div class="item"><span class="n">${e(x.banco)}</span><button class="bt perigo" data-acao="desconectar" data-id="${e(x.id)}">Desconectar</button><small style="white-space:normal">${x.erro ? `<span class="ruim">${e(x.erro)}</span>` : `Dados do banco de ${quando(x.atualizadoEm)}`}. Última busca: ${quando(x.ultima)}</small></div></li>`).join('')}</ul>` : ''}
         <div class="linha-bt"><button class="bt forte" data-acao="conectar">Conectar banco</button>${S.conexoes.length ? `<button class="bt" data-acao="sincronizar" ${ui.sinc ? 'disabled' : ''}>${ui.sinc ? 'Buscando…' : 'Buscar agora'}</button>` : ''}</div></div></section>
+      ${S.titulares.length ? `<section class="folha ajuste"><header><h2>Pessoas</h2><p class="fraca">De quem são os bancos. Cada pessoa usa as próprias chaves do Meu Pluggy.</p></header><div class="corpo"><ul class="lista">${S.titulares.map(t => `<li><div class="item pessoa"><span class="n">${e(t.nome)}</span><span class="linha-bt"><button class="bt" data-acao="chaves" data-id="${e(t.id)}" aria-label="Trocar chaves de ${e(t.nome)}">Trocar chaves</button><button class="bt perigo" data-acao="tirar-chaves" data-id="${e(t.id)}" aria-label="Remover ${e(t.nome)}">Remover</button></span><small>Client ID com final ${e(t.final)}</small></div></li>`).join('')}</ul><div><button class="bt" data-acao="chaves">Adicionar pessoa</button></div></div></section>` : ''}
       <section class="folha ajuste"><header><h2>Importar arquivo</h2><p class="fraca">Aceita OFX e CSV, de conta ou de cartão. Pode importar o mesmo arquivo de novo: nada entra repetido.</p></header><div class="corpo"><div class="linha-bt"><button class="bt" data-acao="importar">Escolher arquivo</button></div></div></section>
       <section class="folha ajuste"><header><h2>Contas e cartões</h2></header><div class="corpo">${S.contas.length ? `<ul class="lista">${S.contas.map(x => `<li><button class="item" data-acao="conta" data-id="${e(x.id)}"><span class="n">${e(x.nome)}</span><span class="v">${x.tipo === 'banco' && x.saldo != null ? R(x.saldo) : ''}</span><small>${x.tipo === 'cartao' ? (x.vence ? `Fecha dia ${x.fecha || '?'}, vence dia ${x.vence}` : 'Informe fechamento e vencimento') : 'Conta'}</small></button></li>`).join('')}</ul>` : '<p class="fraca">Aparecem aqui quando você conecta ou importa.</p>'}</div></section>
       <section class="folha ajuste"><header><h2>Como calcular</h2></header><div class="corpo"><form class="form" data-form="config"><label>Nome completo dos donos das contas, como aparece no extrato<input name="nome" placeholder="Separe com vírgula se houver mais de um" value="${e(c.nome)}" autocomplete="name"></label><p class="fraca pequena" style="margin-top:-.6rem">Serve para reconhecer transferências entre as contas da casa, que não são gasto nem renda.</p>
@@ -180,7 +181,7 @@
         <label>Compras à vista no cartão contam<select name="modoCartao"><option value="compra">no mês da compra</option><option value="fatura" ${c.modoCartao === 'fatura' ? 'selected' : ''}>no mês em que a fatura vence</option></select></label><div><button class="bt forte">Salvar</button></div></form></div></section>
       <section class="folha ajuste"><header><h2>Categorias</h2><p class="fraca">Crie só se as prontas não servirem.</p></header><div class="corpo">${S.categorias.length ? `<ul class="lista">${S.categorias.map(x => `<li><div class="item"><span class="n">${e(x.nome)}</span><button class="bt perigo" data-acao="apagar-cat" data-id="${e(x.id)}">Apagar</button><small>${N.GRUPOS[x.grupo]}</small></div></li>`).join('')}</ul>` : ''}<form class="form" data-form="categoria"><div class="par"><label>Nome<input name="nome" required maxlength="40"></label><label>Entra em<select name="grupo"><option value="dia">Dia a dia</option><option value="fixas">Contas fixas</option><option value="assinaturas">Assinaturas</option></select></label></div><div><button class="bt">Criar categoria</button></div></form>
         ${S.regras.length ? `<details><summary>${S.regras.length} regra${S.regras.length > 1 ? 's' : ''} que o app aprendeu com você</summary><ul class="lista">${S.regras.map((x, i) => `<li><div class="item"><span class="n">${e(N.titulo(x.chave))}</span><button class="bt" data-acao="apagar-regra" data-i="${i}">Esquecer</button><small>${e(N.categoria(S, x.categoria).nome)}</small></div></li>`).join('')}</ul></details>` : ''}</div></section>
-      <section class="folha ajuste"><header><h2>Seus dados</h2><p class="fraca">${loja.tipo === 'nuvem' ? `Guardados no seu Firebase, como ${e(usuario && usuario.email)}.` : 'Guardados só neste navegador. Se limpar o histórico dele, perde tudo: baixe uma cópia.'}</p></header><div class="corpo"><div class="linha-bt"><button class="bt" data-acao="backup">Baixar cópia</button><button class="bt" data-acao="restaurar">Restaurar cópia</button><button class="bt" data-acao="csv">Baixar planilha CSV</button><button class="bt" data-acao="exemplo" ${loja.tipo === 'exemplo' ? 'disabled' : ''}>Ver exemplo</button><button class="bt perigo" data-acao="limpar">Apagar tudo</button>${usuario ? '<button class="bt" data-acao="sair">Sair da conta</button>' : ''}</div></div></section></div>`;
+      <section class="folha ajuste"><header><h2>Seus dados</h2><p class="fraca">${loja.tipo === 'nuvem' ? `Guardados na nuvem, como ${e(usuario && usuario.email)}. Outros usuários não veem seus dados, mas quem administra este Finora tem acesso ao banco de dados.` : 'Guardados só neste navegador. Se limpar o histórico dele, perde tudo: baixe uma cópia.'}</p></header><div class="corpo"><div class="linha-bt"><button class="bt" data-acao="backup">Baixar cópia</button><button class="bt" data-acao="restaurar">Restaurar cópia</button><button class="bt" data-acao="csv">Baixar planilha CSV</button><button class="bt" data-acao="exemplo" ${loja.tipo === 'exemplo' ? 'disabled' : ''}>Ver exemplo</button><button class="bt perigo" data-acao="limpar">Apagar tudo</button>${usuario ? '<button class="bt" data-acao="sair">Sair da conta</button>' : ''}</div></div></section></div>`;
   }
 
   // ---------- Formulários ----------
@@ -277,7 +278,7 @@
     renda(f) { S.config.renda = valorDe(f, 'renda'); salvarGeral(); recado('Renda salva.'); },
     categoria(f) { S.categorias.push({ id: 'u' + N.novoId(), nome: f.get('nome').trim(), grupo: f.get('grupo') }); salvarGeral(); recado('Categoria criada.'); },
     limites(f) { const l = {}; [0, 1, 2].forEach(i => { const v = valorDe(f, 'v' + i); if (f.get('c' + i) && v) l[f.get('c' + i)] = v; }); S.limites = l; salvarGeral(); recado('Limites salvos.'); },
-    conectar: enviarConexao, vincular: enviarVinculo, importar: confirmarImportacao, mapa: aplicarMapa
+    conectar: enviarConexao, chaves: enviarChaves, vincular: enviarVinculo, importar: confirmarImportacao, mapa: aplicarMapa
   };
   function reclassificar() { // só mexe no que você não escolheu à mão
     const m = S.tx.filter(t => { if (t.catManual) return false; const c = N.classificar(S, t, contaDe(t.conta)); if (c === t.categoria || (t.categoria === 'transferencia' && ['pessoas', 'entradas'].includes(c))) return false; t.categoria = c; return true; });
@@ -352,14 +353,39 @@
     return j;
   }
   function formConectar() {
-    if (loja.tipo !== 'nuvem') return abrir('Conectar banco', `<p>A conexão automática precisa do app publicado na Vercel com login do Firebase, para suas chaves ficarem protegidas no servidor. O passo a passo está no LEIA-ME.</p><p>Enquanto isso, você já pode usar o app com arquivo OFX ou CSV.</p><div class="linha-bt"><button class="bt forte" data-acao="importar">Importar OFX ou CSV</button></div>`);
-    abrir('Conectar banco', `<ol class="pequena" style="list-style:decimal;padding-left:1.2rem;display:grid;gap:.4rem"><li>Em <a href="https://meu.pluggy.ai" target="_blank" rel="noopener">meu.pluggy.ai</a>, conecte o banco.</li><li>Abra “Acesso à API” e libere essa conexão.</li><li>Copie o Item ID e cole aqui. Cada banco tem o seu.</li></ol><form class="form" data-form="conectar"><label>Banco<input name="banco" list="bancos" required maxlength="30"><datalist id="bancos"><option>Nubank<option>Santander</datalist></label><label>Item ID<input name="itemId" required autocomplete="off" spellcheck="false" placeholder="00000000-0000-0000-0000-000000000000"></label><button class="bt forte">Conectar</button></form>`);
+    if (loja.tipo !== 'nuvem') return abrir('Conectar banco', `<p>A conexão automática funciona quando você entra com sua conta no Finora publicado.</p><p>Enquanto isso, você já pode usar o app com arquivo OFX ou CSV.</p><div class="linha-bt"><button class="bt forte" data-acao="importar">Importar OFX ou CSV</button></div>`);
+    if (!S.titulares.length) return formChaves();
+    abrir('Conectar banco', `<ol class="passos"><li>Em <a href="https://meu.pluggy.ai" target="_blank" rel="noopener">meu.pluggy.ai</a>, conecte o banco.</li><li>Em “Acesso à API”, libere essa conexão.</li><li>Copie o Item ID do banco e cole aqui.</li></ol><form class="form" data-form="conectar"><label>Banco<input name="banco" list="bancos" required maxlength="30"><datalist id="bancos"><option>Nubank<option>Santander<option>Itaú<option>Bradesco<option>Inter<option>Caixa<option>Banco do Brasil</datalist></label><label>Item ID<input name="itemId" required autocomplete="off" spellcheck="false" placeholder="00000000-0000-0000-0000-000000000000"></label><button class="bt forte">Conectar</button></form><p class="fraca pequena">Chaves cadastradas: ${e(S.titulares.map(t => t.nome).join(' e '))}. O banco é de outra pessoa? <button class="texto" data-acao="chaves">Adicionar as chaves dela</button></p>`);
   }
+  function formChaves(t) {
+    if (loja.tipo !== 'nuvem') return formConectar();
+    const outra = S.titulares.length > 0;
+    abrir(t ? 'Trocar chaves' : outra ? 'Adicionar pessoa' : 'Suas chaves do Meu Pluggy', `${t ? `<p class="fraca">De ${e(t.nome)}. Use quando gerar um Client Secret novo. Os bancos conectados continuam.</p>` : `<ol class="passos"><li>${outra ? 'A pessoa cria a própria conta' : 'Crie sua conta'} em <a href="https://meu.pluggy.ai" target="_blank" rel="noopener">meu.pluggy.ai</a>, com o próprio CPF, e conecta os bancos.</li><li>Em “Acesso à API”, ative e selecione os bancos.</li><li>Copie o Client ID e o Client Secret e cole aqui. É uma vez só.</li></ol>`}
+      <form class="form" data-form="chaves" data-id="${t ? e(t.id) : ''}" autocomplete="off">${t ? '' : `<label>Nome completo do titular, como aparece no extrato<input name="nome" required maxlength="80" value="${outra ? '' : e((S.config.nome || '').split(/[,;]/)[0].trim())}"></label>`}<label>Client ID<input name="clientId" required autocomplete="off" spellcheck="false" placeholder="00000000-0000-0000-0000-000000000000"></label><label>Client Secret<input type="password" name="clientSecret" required autocomplete="new-password"></label><button class="bt forte">Salvar chaves</button></form>
+      <p class="fraca pequena">As chaves são criptografadas antes de serem guardadas e só funcionam no seu login. O Finora usa as chaves apenas para ler lançamentos.</p>`);
+  }
+  async function enviarChaves(f, id) {
+    const r = await ponte({ acao: 'chaves', clientId: f.get('clientId').trim(), clientSecret: f.get('clientSecret').trim() });
+    const t = S.titulares.find(x => x.id === id);
+    if (t) { t.selo = r.selo; t.final = r.final; await salvarGeral(); recado('Chaves trocadas.'); setTimeout(() => sincronizar(false)); return; }
+    if (S.titulares.some(x => x.final === r.final)) return 'Estas chaves já estão cadastradas.';
+    S.titulares.push({ id: N.novoId(), nome: f.get('nome').trim().replace(/[,;]/g, ' '), selo: r.selo, final: r.final });
+    salvarTx(reclassificar()); await salvarGeral(); desenhar(); setTimeout(formConectar); return false;
+  }
+  // Quem usava as chaves na Vercel: traz para dentro do Finora uma única vez, sem precisar colar de novo
+  async function trazerChavesAntigas() {
+    if (S.titulares.length || !S.conexoes.length) return;
+    const r = await ponte({ acao: 'migrar' }); if (!r.selo || S.titulares.length) return;
+    const t = { id: N.novoId(), nome: (S.config.nome || '').split(/[,;]/)[0].trim() || (usuario && usuario.displayName) || 'Titular', selo: r.selo, final: r.final };
+    S.titulares.push(t); S.conexoes.forEach(c => { c.titular = t.id; }); await salvarGeral();
+  }
+  const donosDe = (id) => { const l = S.titulares.filter(t => t.id === id); return l.length ? l : [...S.titulares]; };
   const problema = (r) => r.erro === 'USER_AUTHORIZATION_EXPIRED' || r.status === 'LOGIN_ERROR' ? 'A autorização venceu ou foi cancelada. Renove em meu.pluggy.ai.' : null;
   async function enviarConexao(f) {
     const itemId = f.get('itemId').trim().toLowerCase(), banco = f.get('banco').trim();
     if (S.conexoes.some(c => c.id === itemId)) return 'Esta conexão já está no app.';
-    const r = await ponte({ acao: 'conexao', itemId });
+    const donos = [...S.titulares], r = await ponte({ acao: 'conexao', itemId, selos: donos.map(t => t.selo) });
+    r.dono = (donos[r.titular] || {}).id || null;
     if (problema(r)) return problema(r);
     if (!r.contas.length) return 'A conexão existe, mas o banco ainda não liberou nenhuma conta. Espere alguns minutos e tente de novo.';
     pendenteCon = { itemId, banco, r };
@@ -378,21 +404,23 @@
       if (!k) { const mesmas = r.contas.filter(x => x.tipo === c.tipo).length > 1; k = { id: N.novoId(), tipo: c.tipo, banco, nome: `${banco} ${c.tipo === 'cartao' ? 'cartão' : 'conta'}${mesmas && c.final ? ' ' + c.final : ''}` }; S.contas.push(k); }
       mapa[c.id] = k.id;
     });
-    S.conexoes.push({ id: itemId, banco, mapa, titular: r.titular || 1, ultima: null }); pendenteCon = null; salvarGeral(); ui.tela = 'inicio';
+    S.conexoes.push({ id: itemId, banco, mapa, titular: r.dono, ultima: null }); pendenteCon = null; salvarGeral(); ui.tela = 'inicio';
     setTimeout(() => sincronizar(false));
   }
   async function sincronizar(calado) {
     if (ui.sinc || !loja || loja.tipo !== 'nuvem' || !S.conexoes.length) return;
     const dono = loja; ui.sinc = true; if (!$('#janela').open) desenhar();
     let novos = 0, erros = 0;
+    try { await trazerChavesAntigas(); } catch (x) { console.warn(x.message); } // se falhar, as chaves antigas continuam valendo
+    if (loja !== dono) return;
     for (const { id } of [...S.conexoes]) {
       let con = S.conexoes.find(c => c.id === id); if (!con) continue;
       try {
-        const r = await ponte({ acao: 'conexao', itemId: id, titular: con.titular || 1 });
+        const donos = donosDe(con.titular), r = await ponte({ acao: 'conexao', itemId: id, selos: donos.map(t => t.selo) }), quem = donos[r.titular] || {};
         const pr = problema(r); if (pr) throw new Error(pr);
         const d = new Date(); d.setDate(d.getDate() - (con.ultima ? 60 : 365)); const desde = d.toLocaleDateString('en-CA');
         const pacotes = [];
-        for (const c of r.contas) if (con.mapa[c.id]) pacotes.push([c, (await ponte({ acao: 'lancamentos', titular: r.titular || 1, contaId: c.id, cartao: c.tipo === 'cartao', desde })).lancamentos]);
+        for (const c of r.contas) if (con.mapa[c.id]) pacotes.push([c, (await ponte({ acao: 'lancamentos', selo: quem.selo, contaId: c.id, cartao: c.tipo === 'cartao', desde })).lancamentos]);
         if (loja !== dono) return;
         con = S.conexoes.find(c => c.id === id); if (!con) continue; // os dados podem ter sido recarregados durante a busca
         const salvar = new Set();
@@ -404,7 +432,7 @@
           novos += a.novos.length; a.novos.concat(a.atualizados).forEach(t => salvar.add(t)); await apagarTx(a.removidos);
         }
         N.marcarTransferencias(S).forEach(t => salvar.add(t));
-        con.titular = r.titular || 1; con.ultima = new Date().toISOString(); con.atualizadoEm = r.atualizadoEm; con.venceEm = r.venceEm; delete con.erro;
+        if (quem.id) con.titular = quem.id; con.ultima = new Date().toISOString(); con.atualizadoEm = r.atualizadoEm; con.venceEm = r.venceEm; delete con.erro;
         await salvarTx([...salvar]);
       } catch (x) { if (loja !== dono) return; erros++; con = S.conexoes.find(c => c.id === id); if (con) con.erro = x.message; }
       await salvarGeral();
@@ -432,6 +460,8 @@
     'ver-cat'(b) { ui.tela = 'gastos'; ui.cat = b.dataset.cat; ui.limite = 80; desenhar(); scrollTo(0, 0); },
     'mais-linhas'() { ui.limite += 150; $('#lista').innerHTML = listaTx(); },
     novo: formNovo, fechar, limites: formLimites, renda: formRenda, conectar: formConectar,
+    chaves(b) { formChaves(S.titulares.find(t => t.id === b.dataset.id)); },
+    'tirar-chaves'(b) { const t = S.titulares.find(x => x.id === b.dataset.id), n = S.conexoes.filter(c => c.titular === t.id).length; confirmar('Remover chaves', `O Finora apaga as chaves de ${t.nome}${n ? ` e para de buscar ${n} banco${n > 1 ? 's' : ''}` : ''}. Os lançamentos que já vieram continuam aqui.`, 'Remover', () => { S.titulares = S.titulares.filter(x => x.id !== t.id); S.conexoes = S.conexoes.filter(c => c.titular !== t.id); salvarGeral(); recado('Chaves removidas.'); desenhar(); }); },
     editar(b) { const t = S.tx.find(x => x.id === b.dataset.id); if (t) formTx(t); },
     recorrente(b) { formRec(S.recorrentes.find(r => r.id === b.dataset.id), b.dataset.tipo); },
     parcela(b) { formParc(S.parcelamentos.find(r => r.id === b.dataset.id)); },
@@ -557,7 +587,7 @@
     if (!u) return telaEntrar();
     if (!u.emailVerified) return telaConfirmar(u);
     telaCheia('<p class="fraca" style="padding:2rem">Carregando seus dados…</p>');
-    loja = D.nuvem(nuvemDb, u.uid, x => { if (!usuario) return; console.error(x); telaCheia(`<div class="vinda"><h1>Não consegui abrir seus dados</h1><p>${x.code === 'permission-denied' ? 'O Firestore recusou o acesso. Publique as regras do arquivo firestore.rules, como no passo 2 do guia.' : e(x.message)}</p><div><button class="bt" data-acao="sair">Sair da conta</button></div></div>`); });
+    loja = D.nuvem(nuvemDb, u.uid, x => { if (!usuario) return; console.error(x); telaCheia(`<div class="vinda"><h1>Não consegui abrir seus dados</h1><p>${x.code === 'permission-denied' ? 'O Firestore recusou o acesso. Publique as regras do arquivo firestore.rules, como no guia.' : e(x.message)}</p><div><button class="bt" data-acao="sair">Sair da conta</button></div></div>`); });
     loja.iniciar(receber);
   }
   document.addEventListener('visibilitychange', () => { if (!document.hidden && S && hojeStr() !== hoje) { hoje = hojeStr(); sincAuto = false; desenhar(); sincronizar(true); } });

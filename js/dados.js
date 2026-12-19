@@ -2,7 +2,7 @@
    "geral" = contas, recorrentes, regras e ajustes. Lançamentos ficam separados por mês. */
 (function () {
   'use strict';
-  const vazio = () => ({ versao: 1, contas: [], recorrentes: [], parcelamentos: [], regras: [], categorias: [], naoRecorrentes: [], limites: {}, conexoes: [], config: { nome: '', renda: 0, modoCartao: 'compra' } });
+  const vazio = () => ({ versao: 1, contas: [], recorrentes: [], parcelamentos: [], regras: [], categorias: [], naoRecorrentes: [], limites: {}, conexoes: [], titulares: [], config: { nome: '', renda: 0, modoCartao: 'compra' } });
   const completar = (g) => { const v = vazio(); g = g || {}; return { ...v, ...g, config: { ...v.config, ...(g.config || {}) } }; };
 
   function local() {
