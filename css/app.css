@@ -84,16 +84,16 @@ svg { width: 1.35rem; height: 1.35rem; fill: none; stroke: currentColor; stroke-
 .painel .par-n { display: grid; gap: .35rem; } .painel .par-n div { display: flex; justify-content: space-between; gap: 1rem; } .painel .par-n b { font-family: var(--display); color: var(--sobre-marca); }
 .painel.so { grid-template-columns: minmax(0, 1fr); }
 
-/* O escoadouro: cada gasto começa onde o anterior parou */
-.escoa { display: grid; gap: .15rem; }
-.escoa .l { display: grid; grid-template-columns: 7rem minmax(0, 1fr) 7.5rem; align-items: center; gap: .9rem; min-height: 2.8rem; width: 100%; border: 0; background: none; padding: 0; text-align: left; border-radius: .4rem; }
-.escoa button.l:hover .n { text-decoration: underline; text-underline-offset: .25em; }
-.escoa .n { font-weight: 500; } .escoa .v { text-align: right; font-weight: 650; white-space: nowrap; }
-.escoa .tr { position: relative; height: 1.7rem; border-radius: .3rem; background: linear-gradient(var(--trilho), var(--trilho)) left / var(--renda-ate, 100%) 100% no-repeat; }
-.escoa .tr i { position: absolute; inset: 0 auto 0 var(--de); width: max(3px, var(--larg)); background: var(--cor); border-radius: .3rem; transition: left .35s, width .35s; }
-.escoa .tr::after { content: ''; position: absolute; top: -.35rem; bottom: -.35rem; left: calc(var(--renda-ate) - 1px); border-left: 2px dashed var(--borda); }
-.escoa .fim { border-top: 2px solid var(--tinta); margin-top: .45rem; padding-top: .5rem; font-size: 1.1rem; border-radius: 0; } .escoa .fim .n { font-weight: 700; } .escoa .fim .v { font-weight: 800; }
-.legenda { margin-top: .6rem; }
+/* Para onde foi: uma barra com tudo e uma linha para cada parte, que abre */
+.pilha-barra { position: relative; } .pilha-barra > div { display: flex; height: 2.25rem; border-radius: .5rem; overflow: hidden; background: var(--trilho); gap: 2px; } .pilha-barra i { width: var(--larg); background: var(--cor); min-width: 3px; transition: width .35s; }
+.pilha-barra > span { position: absolute; top: -.35rem; bottom: -.35rem; border-left: 3px solid var(--tinta); } .pilha-barra + p { margin-top: .4rem; }
+.grupos { margin-top: .6rem; } .grupos > li + li { border-top: 1px solid var(--linha); }
+.gr { display: grid; grid-template-columns: .9rem minmax(0, 1fr) auto 1.25rem; align-items: center; gap: .85rem; width: 100%; min-height: 3.9rem; padding: .6rem 0; border: 0; background: none; text-align: left; color: inherit; }
+.gr .pt { width: .9rem; height: .9rem; border-radius: .25rem; background: var(--cor); } .gr .tx, .gr .vl { display: grid; min-width: 0; } .gr .vl { text-align: right; white-space: nowrap; }
+.gr b { font-weight: 650; } .gr small { color: var(--fraca); font-size: .875rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gr svg { color: var(--fraca); width: 1.25rem; transition: transform .2s; } .gr[aria-expanded=true] svg { transform: rotate(180deg); } button.gr:hover:not(:disabled) .tx b { text-decoration: underline; text-underline-offset: .25em; } .gr:disabled { cursor: default; } .gr:disabled svg { visibility: hidden; }
+.dentro { margin: 0 0 1rem 1.75rem; padding: .9rem 1rem; background: var(--fundo); border-radius: .75rem; } .dentro ul { margin: .5rem 0; } .dentro li > * { display: flex; justify-content: space-between; gap: 1rem; width: 100%; padding: .45rem 0; border: 0; background: none; text-align: left; min-height: 2.5rem; align-items: center; } .dentro li + li { border-top: 1px solid var(--linha); } .dentro li .v { white-space: nowrap; font-weight: 600; } .dentro li button:hover span:first-child { text-decoration: underline; text-underline-offset: .25em; }
+.fluxo .fim { display: flex; justify-content: space-between; border-top: 2px solid var(--tinta); margin-top: .2rem; padding-top: .8rem; font: 800 1.2rem var(--display); }
 
 .motivos li { padding: .85rem 0 .85rem 1.1rem; position: relative; } .motivos li + li { border-top: 1px solid var(--linha); } .motivos li:last-child { padding-bottom: 0; }
 .motivos li::before { content: ''; position: absolute; left: 0; top: 1.05rem; bottom: 1.05rem; width: 4px; border-radius: 2px; background: var(--cor, var(--renda)); } .motivos li:last-child::before { bottom: .2rem; }
@@ -169,7 +169,7 @@ dialog .miolo { padding: .25rem 1.5rem 1.5rem; display: grid; gap: 1rem; } dialo
   .folha { padding: 1.15rem; } .painel { padding: 1.35rem 1.25rem; }
   #mais { right: 1rem; bottom: calc(4.75rem + env(safe-area-inset-bottom)); } #recado { bottom: 9.5rem; }
   .mes { margin-left: -.6rem; } .mes b { min-width: 9rem; }
-  .escoa .l { grid-template-columns: minmax(0, 1fr) auto; gap: .15rem .6rem; padding: .35rem 0; } .escoa .tr { grid-column: 1 / -1; grid-row: 2; height: 1.2rem; }
+  .gr { gap: .65rem; grid-template-columns: .8rem minmax(0, 1fr) auto 1.1rem; } .dentro { margin-left: 0; }
   .filtros { grid-template-columns: 1fr; } .meses .l { grid-template-columns: 3.4rem minmax(0, 1fr) 6rem; gap: .15rem .6rem; font-size: .95rem; }
   .entrada { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; } .vitrine { padding: 1.5rem 1.25rem; gap: 1.1rem; } .vitrine .frase { font-size: 1.5rem; max-width: 22ch; } .queda { display: none; } .login { margin: 0 auto; align-content: start; padding: 1.75rem 0 2.5rem; } .login h1 { font-size: 1.6rem; }
 }
@@ -201,3 +201,11 @@ body:not(.sem-menu) #instalar { bottom: calc(4.75rem + env(safe-area-inset-botto
 @media (min-width: 46.01rem) { body:not(.sem-menu) #instalar { left: 15rem; bottom: 1rem; } }
 
 @media (max-width: 46rem) { .ic .n { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-height: 1.3; overflow-wrap: anywhere; } }
+
+/* Teto, reserva e avisos */
+.barra.teto { padding-bottom: .9rem; margin-bottom: .4rem; border-bottom: 1px solid var(--linha); border-radius: 0; } .barra.teto .t { height: .8rem; border-radius: .4rem; }
+.reserva strong { display: block; font-size: 1.75rem; line-height: 1.2; } .reserva .linha-bt { margin-top: .75rem; } .reserva .barra { padding-block: .6rem; } .reserva .bt + .texto { margin-left: .4rem; }
+.lim { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) 2.75rem; gap: .5rem; align-items: center; } .lim label > * { margin-top: 0 !important; } dialog h3 { font-size: 1.05rem; }
+.alertas { display: grid; gap: 1.1rem; } .alertas div { display: flex; justify-content: space-between; gap: 1rem; font-size: 1.1rem; } .alertas .t { display: block; height: .7rem; border-radius: .35rem; background: var(--trilho); overflow: hidden; margin: .35rem 0; } .alertas .t i { display: block; height: 100%; width: var(--larg); background: var(--cor); }
+.reserva .barra > small:first-of-type { text-align: left; font: 400 .875rem var(--texto); } .barra > small { font-size: .875rem; }
+@media (max-width: 62rem) { .inicio .depois { order: 1; } .inicio .motivo { order: 2; } }

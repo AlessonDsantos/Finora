@@ -35,7 +35,7 @@
     { id: 'guardado', nome: 'Dinheiro guardado', grupo: 'neutro' }
   ];
   const GRUPOS = {
-    fixas: 'Contas fixas', parcelas: 'Parcelas', assinaturas: 'Assinaturas', dia: 'Dia a dia'
+    fixas: 'Contas fixas', parcelas: 'Parcelas do cartão', assinaturas: 'Assinaturas', dia: 'Gastos do dia a dia'
   };
   const categoriasDe = (S) => CATEGORIAS.concat((S && S.categorias) || []);
   const categoria = (S, id) => categoriasDe(S).find(c => c.id === id) || CATEGORIAS.find(c => c.id === 'outros');
@@ -520,6 +520,49 @@
     const v = [1, 2, 3].map(i => resumo(S, somaMes(mes, -i)).entrou).filter(x => x > 0);
     return v.length ? arred(soma(v) / v.length) : 0;
   }
+  // Do que cada parte do mês é feita, do maior para o menor
+  function composicao(S, mes) {
+    const ix = indice(S), out = { entrou: [], fixas: [], parcelas: [], assinaturas: [], dia: [] }, mapas = {};
+    const somar = (g, k, novo, v) => { const m = mapas[g] || (mapas[g] = new Map()); let x = m.get(k); if (!x) { x = { valor: 0, vezes: 0, ...novo() }; m.set(k, x); out[g].push(x); } x.valor += v; x.vezes++; };
+    for (const t of S.tx) {
+      if (mesDe(S, t, ix) !== mes) continue;
+      const p = papel(S, t, ix);
+      if (p.tipo === 'entrou') somar('entrou', chave(t.desc) || t.id, () => ({ nome: titulo(nomeLimpo(t)) }), t.valor);
+      else if (p.tipo !== 'gasto') continue;
+      else if (p.grupo === 'dia') somar('dia', t.categoria, () => ({ nome: (ix.cats.get(t.categoria) || ix.cats.get('outros')).nome, categoria: t.categoria }), -t.valor);
+      else if (p.grupo === 'parcelas') somar('parcelas', t.id, () => ({ nome: titulo(nomeLimpo(t)), parcela: t.parcela, conta: t.conta }), -t.valor);
+      else somar(p.grupo, p.rec ? 'r' + p.rec.id : chave(t.desc) || t.id, () => ({ nome: p.rec ? p.rec.nome : titulo(nomeLimpo(t)) }), -t.valor);
+    }
+    for (const g in out) { out[g].forEach(x => { x.valor = arred(x.valor); }); out[g].sort((a, b) => b.valor - a.valor); }
+    return out;
+  }
+
+  // ---------- Limites, teto e reserva ----------
+  const PERTO = 0.8; // avisa a partir de 80%
+  function limitesDoMes(S, mes) {
+    const r = resumo(S, mes), teto = +(S.config && S.config.teto) || 0, l = [];
+    const item = (id, nome, gasto, limite) => l.push({ id, nome, gasto: arred(Math.max(0, gasto)), limite, uso: Math.max(0, gasto) / limite, nivel: gasto >= limite ? 100 : gasto >= limite * PERTO ? 80 : 0 });
+    if (teto > 0) item('teto', 'Teto geral', r.saiu, teto);
+    const cats = Object.entries(S.limites || {}).filter(x => +x[1] > 0).map(([c, v]) => [c, +v, r.categorias[c] || 0]).sort((a, b) => b[2] / b[1] - a[2] / a[1]);
+    for (const [c, v, g] of cats) item('cat:' + c, categoria(S, c).nome, g, v);
+    return l;
+  }
+  // Só o que subiu de nível desde o último aviso. "vistos" = { mes, niveis: { id: 80 | 100 } }
+  function alertasNovos(S, mes, vistos) {
+    const antes = vistos && vistos.mes === mes ? vistos.niveis || {} : {};
+    const novos = limitesDoMes(S, mes).filter(x => x.nivel > (antes[x.id] || 0));
+    return { novos, vistos: { mes, niveis: { ...antes, ...Object.fromEntries(novos.map(x => [x.id, x.nivel])) } } };
+  }
+  const investimentos = (S) => (S.conexoes || []).flatMap(c => (c.invest || []).map(i => ({ ...i, banco: c.banco })));
+  const movimentoReserva = (S, desde) => -soma(S.tx.filter(t => t.categoria === 'guardado' && !t.ignorar && t.data >= desde), t => t.valor);
+  // Com saldo vindo do banco, ele manda. Sem isso, parte do valor que você informou e acompanha o que entra e sai.
+  function reserva(S, mes) {
+    const c = S.reserva || {}, todos = investimentos(S), usados = todos.filter(i => !(c.fora || []).includes(i.id)), doBanco = usados.length > 0;
+    const total = doBanco ? soma(usados, i => i.saldo) + (+c.outro || 0) : (+c.base || 0) + movimentoReserva(S, c.desde || '0000');
+    return { total: arred(Math.max(0, total)), meta: +c.meta || 0, doBanco, itens: todos.map(i => ({ ...i, conta: usados.includes(i) })), outro: +c.outro || 0, noMes: resumo(S, mes).guardado, definida: doBanco || c.desde != null || +c.meta > 0 };
+  }
+  function informarReserva(S, total, hoje) { S.reserva = { ...(S.reserva || {}), desde: hoje, base: arred(total - movimentoReserva(S, hoje)) }; }
+
   function aVencer(S, hoje) { // o que ainda vai cair neste mês
     const mes = hoje.slice(0, 7), r = resumo(S, mes), out = [];
     for (const rec of S.recorrentes || []) {
@@ -616,7 +659,7 @@
   }
 
   return {
-    primeiroNome, donoDaConta, visao, CATEGORIAS, GRUPOS, categoriasDe, categoria, arred, soma, somaMes, difMes, diasNoMes, novoId, chave, numero, data, ehData, semAcento, lerParcela, classificar,
+    composicao, limitesDoMes, alertasNovos, reserva, informarReserva, primeiroNome, donoDaConta, visao, CATEGORIAS, GRUPOS, categoriasDe, categoria, arred, soma, somaMes, difMes, diasNoMes, novoId, chave, numero, data, ehData, semAcento, lerParcela, classificar,
     marcarTransferencias, mesDaFatura, textoDe, lerOFX, lerCSV, faturaInvertida, prepararImportacao, conciliar, indice, mesDe, papel, recorrenteDe, resumo,
     parcelamentos, parcelasNoMes, nomeLimpo, titulo, sugerirRecorrentes, aumentos, rendaPrevista, aVencer, podeGastar, futuro, diagnostico, nomeMes, aplicarPluggy
   };

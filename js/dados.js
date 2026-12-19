@@ -2,7 +2,7 @@
    "geral" = contas, recorrentes, regras e ajustes. Lançamentos ficam separados por mês. */
 (function () {
   'use strict';
-  const vazio = () => ({ versao: 1, contas: [], recorrentes: [], parcelamentos: [], regras: [], categorias: [], naoRecorrentes: [], limites: {}, conexoes: [], titulares: [], config: { nome: '', renda: 0, modoCartao: 'compra' } });
+  const vazio = () => ({ versao: 1, contas: [], recorrentes: [], parcelamentos: [], regras: [], categorias: [], naoRecorrentes: [], limites: {}, reserva: {}, conexoes: [], titulares: [], config: { nome: '', renda: 0, modoCartao: 'compra' } });
   const completar = (g) => { const v = vazio(); g = g || {}; return { ...v, ...g, config: { ...v.config, ...(g.config || {}) } }; };
 
   function local() {
@@ -37,6 +37,9 @@
           cMeses.onSnapshot({ includeMetadataChanges: true }, s => { meses = meses || {}; s.docChanges().forEach(c => { if (c.type === 'removed') delete meses[c.doc.id]; else meses[c.doc.id] = c.doc.data().tx || {}; }); doServidor.m = !s.metadata.fromCache; manda(); }, aoFalhar)
         ];
       },
+      // O servidor procura por temPush para saber quem quer avisos
+      ligarPush(aparelho, sub) { return raiz.set({ temPush: true, push: { [aparelho]: JSON.stringify(sub) } }, { merge: true }); },
+      desligarPush(aparelho) { return raiz.set({ push: { [aparelho]: firebase.firestore.FieldValue.delete() } }, { merge: true }); },
       geral(x) { return dGeral.set({ json: JSON.stringify(x) }); },
       async salvar(l) {
         const b = db.batch();
@@ -81,6 +84,7 @@
     for (let k = 5; k >= 0; k--) {
       const m = N.somaMes(mh, -k);
       p('sa', m, 5, 3850, 'CREDITO DE SALARIO EMPRESA');
+      p('nu', m, 7, -150, 'Aplicação RDB');
       p('nu', m, 6, 2100, 'SALARIO LOJA CENTRO');
       p('sa', m, 5, -500, 'PIX ENVIADO LUANA MOURA'); p('nu', m, 5, 500, 'Transferência recebida pelo Pix - Rafael Moura');
       p('sa', m, 8, -1150, 'ALUGUEL IMOBILIARIA CENTRAL'); p('sa', m, 12, -(138 + rnd() * 50), 'ENEL DISTRIBUICAO SP'); p('nu', m, 15, -99.9, 'VIVO FIBRA INTERNET');
@@ -97,7 +101,7 @@
     S.tx.filter(t => t.parcela === undefined).forEach(t => { const q = N.lerParcela(t.desc); if (q) t.parcela = q; });
     N.marcarTransferencias(S);
     S.recorrentes = N.sugerirRecorrentes(S, hoje).slice(0, 6).map((r, n) => ({ id: 'r' + n, titular: r.titular, nome: r.nome, valor: r.valor, dia: r.dia, tipo: r.tipo, categoria: r.categoria, chave: r.chave }));
-    S.limites = { delivery: 300 };
+    S.limites = { delivery: 300, mercado: 550, transporte: 400 }; S.config.teto = 4000; S.reserva = { meta: 5000, base: 1200, desde: N.somaMes(mh, -5) + '-01' };
     return S;
   };
 })();

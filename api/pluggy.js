@@ -137,6 +137,35 @@ async function acharItem(itemId, pares) {
     : 'Essa conexão não está no Meu Pluggy cadastrado aqui. Confira o Item ID. Se o banco é de outra pessoa, adicione as chaves dela antes.');
 }
 
+// Saldo guardado (caixinha, CDB, poupança). Nem todo banco informa: nesse caso devolve null e nada se perde.
+async function investimentos(par, itemId) {
+  try {
+    const r = await pluggy(par, '/v2/investments?itemId=' + itemId);
+    return (r.results || []).filter(i => i.status !== 'TOTAL_WITHDRAWAL' && typeof i.balance === 'number' && i.balance > 0 && (i.currencyCode || 'BRL') === 'BRL')
+      .slice(0, 100).map(i => ({ id: i.id, nome: String(i.name || i.subtype || 'Investimento').slice(0, 80), saldo: i.balance }));
+  } catch (e) { return null; }
+}
+async function lerConexao(par, itemId, it) {
+  const [ac, invest] = await Promise.all([pluggy(par, '/accounts?itemId=' + itemId), investimentos(par, itemId)]);
+  return {
+    status: it.status, erro: it.error ? it.error.code || 'ERRO' : null, atualizadoEm: it.lastUpdatedAt || it.updatedAt || null,
+    venceEm: it.consentExpiresAt || null, banco: (it.connector || {}).name || 'Banco', contas: (ac.results || []).map(conta), invest
+  };
+}
+async function lerLancamentos(par, contaId, desde, cartao) {
+  const lista = []; let depois = null;
+  for (let i = 0; i < 20; i++) {
+    const q = new URLSearchParams({ accountId: contaId, dateFrom: desde });
+    if (depois) q.set('after', depois);
+    const r = await pluggy(par, '/v2/transactions?' + q);
+    for (const t of r.results || []) { const l = lancamento(t, cartao); if (l.data && l.valor) lista.push(l); }
+    if (!r.next) return lista;
+    depois = new URLSearchParams(String(r.next).split('?').pop()).get('after');
+    if (!depois) throw new Erro(502, 'A Pluggy mudou o formato da paginação. Nada foi alterado.');
+  }
+  throw new Erro(502, 'Lançamentos demais neste período. Nada foi alterado.');
+}
+
 async function tratar(corpo, quem) {
   if (corpo.acao === 'chaves') {
     const clientId = String(corpo.clientId || '').trim(), clientSecret = String(corpo.clientSecret || '').trim();
@@ -156,28 +185,13 @@ async function tratar(corpo, quem) {
     if (!pares.length) throw new Erro(400, 'Cadastre primeiro as chaves do Meu Pluggy.');
     if (pares.some(p => p.clientId.toLowerCase() === corpo.itemId.toLowerCase())) throw new Erro(400, 'Este é o Client ID, não o Item ID. No Meu Pluggy, cada banco tem o próprio Item ID.');
     const { i, item: it } = await acharItem(corpo.itemId, pares), par = pares[i];
-    const ac = await pluggy(par, '/accounts?itemId=' + corpo.itemId);
-    return {
-      titular: i,
-      status: it.status, erro: it.error ? it.error.code || 'ERRO' : null, atualizadoEm: it.lastUpdatedAt || it.updatedAt || null,
-      venceEm: it.consentExpiresAt || null, banco: (it.connector || {}).name || 'Banco', contas: (ac.results || []).map(conta)
-    };
+    return { titular: i, ...(await lerConexao(par, corpo.itemId, it)) };
   }
   if (corpo.acao === 'lancamentos') {
     if (!UUID.test(corpo.contaId || '') || !/^\d{4}-\d{2}-\d{2}$/.test(corpo.desde || '')) throw new Erro(400, 'Pedido incompleto.');
     const par = corpo.selo ? abrirSelo(quem.uid, corpo.selo) : antigas(quem);
     if (!par) throw new Erro(400, 'Cadastre primeiro as chaves do Meu Pluggy.');
-    const lista = []; let depois = null;
-    for (let i = 0; i < 20; i++) {
-      const q = new URLSearchParams({ accountId: corpo.contaId, dateFrom: corpo.desde });
-      if (depois) q.set('after', depois);
-      const r = await pluggy(par, '/v2/transactions?' + q);
-      for (const t of r.results || []) { const l = lancamento(t, corpo.cartao === true); if (l.data && l.valor) lista.push(l); }
-      if (!r.next) return { lancamentos: lista };
-      depois = new URLSearchParams(String(r.next).split('?').pop()).get('after');
-      if (!depois) throw new Erro(502, 'A Pluggy mudou o formato da paginação. Nada foi alterado.');
-    }
-    throw new Erro(502, 'Lançamentos demais neste período. Nada foi alterado.');
+    return { lancamentos: await lerLancamentos(par, corpo.contaId, corpo.desde, corpo.cartao === true) };
   }
   throw new Erro(400, 'Ação desconhecida.');
 }
@@ -195,3 +209,4 @@ module.exports = async (req, res) => {
   }
 };
 module.exports._teste = { lancamento, conta, dia };
+module.exports.interno = { Erro, conferirLogin, mestra, abrirSelo, pluggy, lerConexao, lerLancamentos };

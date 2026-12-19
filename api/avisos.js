@@ -1,0 +1,126 @@
+// Avisos no celular. Uma vez por dia a Vercel chama este endereço: ele busca os lançamentos novos,
+// compara com os limites e manda a notificação. Só lê os dados da pessoa; guarda apenas o que já avisou.
+const crypto = require('node:crypto');
+let webpush = null; // carregada só quando precisa enviar
+const biblioteca = async () => webpush || (webpush = ((m) => m.default || m)(await import('web-push')));
+const N = require('../js/nucleo.js');
+const { Erro, conferirLogin, mestra, abrirSelo, pluggy, lerConexao, lerLancamentos } = require('./pluggy.js').interno;
+
+// Só os serviços oficiais de notificação dos navegadores, para ninguém usar o servidor para chamar outros endereços
+const SERVICOS = /^https:\/\/([a-z0-9-]+\.)*(fcm\.googleapis\.com|push\.apple\.com|push\.services\.mozilla\.com|notify\.windows\.com)\//;
+const subValida = (s) => !!(s && typeof s.endpoint === 'string' && s.endpoint.length < 1000 && SERVICOS.test(s.endpoint) && s.keys && typeof s.keys.p256dh === 'string' && typeof s.keys.auth === 'string');
+
+function vapid() { // o par de chaves de notificação nasce da CHAVE_MESTRA: não precisa de mais uma variável
+  const privada = crypto.createHash('sha256').update('finora-avisos:').update(mestra()).digest();
+  const c = crypto.createECDH('prime256v1'); c.setPrivateKey(privada);
+  return { publicKey: c.getPublicKey().toString('base64url'), privateKey: privada.toString('base64url') };
+}
+const enviar = async (sub, msg) => { const v = vapid(); return (await biblioteca()).sendNotification({ endpoint: sub.endpoint, keys: { p256dh: sub.keys.p256dh, auth: sub.keys.auth } }, JSON.stringify(msg), { TTL: 43200, timeout: 10000, vapidDetails: { subject: 'https://finora-five-iota.vercel.app', ...v } }); };
+
+// ---------- Firestore, com a conta de serviço ----------
+let acesso = null;
+async function google() {
+  if (acesso && Date.now() < acesso.ate) return acesso;
+  let c; try { c = JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT || ''); } catch (e) { c = null; }
+  if (!c || !c.client_email || !c.private_key || !c.project_id) throw new Erro(500, 'Falta FIREBASE_SERVICE_ACCOUNT nas variáveis da Vercel.');
+  const agora = Math.floor(Date.now() / 1000), b = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
+  const t = b({ alg: 'RS256', typ: 'JWT' }) + '.' + b({ iss: c.client_email, scope: 'https://www.googleapis.com/auth/datastore', aud: 'https://oauth2.googleapis.com/token', iat: agora, exp: agora + 3600 });
+  const r = await fetch('https://oauth2.googleapis.com/token', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer', assertion: t + '.' + crypto.sign('RSA-SHA256', Buffer.from(t), c.private_key).toString('base64url') }).toString() });
+  if (!r.ok) throw new Erro(502, 'O Google recusou a conta de serviço.');
+  acesso = { token: (await r.json()).access_token, ate: Date.now() + 50 * 6e4, base: `https://firestore.googleapis.com/v1/projects/${c.project_id}/databases/(default)/documents` };
+  return acesso;
+}
+async function fs(caminho, op) {
+  const g = await google(), r = await fetch(g.base + caminho, { ...op, headers: { Authorization: 'Bearer ' + g.token, 'Content-Type': 'application/json' } });
+  if (r.status === 404 && !op) return null;
+  if (!r.ok) throw new Erro(502, 'O Firestore respondeu com erro ' + r.status + '.');
+  return r.json();
+}
+const texto = (v) => (v && v.stringValue) || '';
+const mapa = (v) => Object.entries((v && v.mapValue && v.mapValue.fields) || {}).map(([k, x]) => [k, texto(x)]);
+
+async function assinantes() {
+  const r = await fs(':runQuery', { method: 'POST', body: JSON.stringify({ structuredQuery: { from: [{ collectionId: 'usuarios' }], where: { fieldFilter: { field: { fieldPath: 'temPush' }, op: 'EQUAL', value: { booleanValue: true } } }, limit: 300 } }) });
+  return r.filter(x => x.document).map(x => {
+    const subs = []; for (const [id, s] of mapa(x.document.fields.push)) { try { const j = JSON.parse(s); if (subValida(j)) subs.push({ id, sub: j }); } catch (e) { /* ignora */ } }
+    return { uid: x.document.name.split('/').pop(), subs };
+  }).filter(p => p.subs.length);
+}
+async function carregar(uid) {
+  const base = '/usuarios/' + encodeURIComponent(uid), [g, a] = await Promise.all([fs(base + '/dados/geral'), fs(base + '/dados/avisos')]);
+  if (!g) return null;
+  const S = { config: {}, contas: [], regras: [], recorrentes: [], parcelamentos: [], titulares: [], conexoes: [], limites: {}, ...JSON.parse(texto(g.fields.json) || '{}'), tx: [] };
+  let pagina = '';
+  do {
+    const r = await fs(base + '/meses?pageSize=50' + (pagina ? '&pageToken=' + encodeURIComponent(pagina) : ''));
+    for (const d of (r && r.documents) || []) for (const [, t] of mapa(d.fields.tx)) S.tx.push(JSON.parse(t));
+    pagina = r && r.nextPageToken;
+  } while (pagina);
+  return { S, vistos: a ? JSON.parse(texto(a.fields.json) || '{}') : {} };
+}
+async function atualizar(uid, S) { // em memória: quem grava os lançamentos é o app, quando a pessoa abre
+  const d = new Date(Date.now() - 60 * 864e5).toISOString().slice(0, 10);
+  for (const con of S.conexoes) {
+    try {
+      const t = S.titulares.find(x => x.id === con.titular); if (!t) continue;
+      const par = abrirSelo(uid, t.selo), r = await lerConexao(par, con.id, await pluggy(par, '/items/' + encodeURIComponent(con.id)));
+      for (const c of r.contas) {
+        const k = S.contas.find(x => x.id === con.mapa[c.id]); if (!k) continue;
+        N.aplicarPluggy(S, k, await lerLancamentos(par, c.id, d, c.tipo === 'cartao'), d);
+      }
+    } catch (e) { console.error('Conexão não atualizou:', e.message); }
+  }
+  N.marcarTransferencias(S);
+}
+// Sem valores em reais: a mensagem pode aparecer com a tela bloqueada
+function mensagem(l) {
+  const f = (x) => x.nivel === 100 ? `${x.nome} chegou a ${Math.round(x.uso * 100)}% do limite.` : `${x.nome} já usou ${Math.round(x.uso * 100)}% do limite.`;
+  const passou = l.some(x => x.nivel === 100);
+  return { titulo: passou ? 'Limite atingido' : 'Limite perto do fim', texto: l.slice(0, 4).map(f).join(' ') + (l.length > 4 ? ` E mais ${l.length - 4}.` : '') };
+}
+async function verificar(p, mes) {
+  const d = await carregar(p.uid); if (!d || !N.limitesDoMes(d.S, mes).length) return 0;
+  await atualizar(p.uid, d.S);
+  const a = N.alertasNovos(d.S, mes, d.vistos); if (!a.novos.length) return 0;
+  let ok = 0;
+  for (const { id, sub } of p.subs) {
+    try { await enviar(sub, mensagem(a.novos)); ok++; } catch (e) {
+      if (e.statusCode === 404 || e.statusCode === 410) await fs(`/usuarios/${encodeURIComponent(p.uid)}?updateMask.fieldPaths=${encodeURIComponent('push.`' + id.replace(/[^\w-]/g, '') + '`')}`, { method: 'PATCH', body: JSON.stringify({ fields: {} }) }).catch(() => {}); // aparelho desinstalou
+      else console.error('Aviso não saiu:', e.statusCode || e.message);
+    }
+  }
+  if (ok) await fs(`/usuarios/${encodeURIComponent(p.uid)}/dados/avisos`, { method: 'PATCH', body: JSON.stringify({ fields: { json: { stringValue: JSON.stringify(a.vistos) } } }) });
+  return ok;
+}
+function autorizado(req) {
+  const s = (process.env.CRON_SECRET || '').trim(); if (s.length < 16) return false;
+  const h = (x) => crypto.createHash('sha256').update(x).digest();
+  return crypto.timingSafeEqual(h(String(req.headers.authorization || '')), h('Bearer ' + s));
+}
+
+module.exports = async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  try {
+    if (req.method === 'GET') {
+      if (!autorizado(req)) return res.status(401).json({ erro: 'Não autorizado.' });
+      const mes = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' }).slice(0, 7), l = await assinantes();
+      let enviados = 0, falhas = 0;
+      for (let i = 0; i < l.length; i += 5) for (const r of await Promise.allSettled(l.slice(i, i + 5).map(p => verificar(p, mes)))) { if (r.status === 'fulfilled') enviados += r.value; else { falhas++; console.error('Pessoa não verificada:', r.reason && r.reason.message); } }
+      return res.status(200).json({ pessoas: l.length, enviados, falhas });
+    }
+    if (req.method !== 'POST') return res.status(405).json({ erro: 'Método não aceito.' });
+    await conferirLogin(req);
+    const corpo = typeof req.body === 'string' ? JSON.parse(req.body) : req.body || {};
+    if (corpo.acao === 'chave') return res.status(200).json({ chave: vapid().publicKey, diario: (process.env.CRON_SECRET || '').trim().length >= 16 && !!process.env.FIREBASE_SERVICE_ACCOUNT });
+    if (corpo.acao === 'testar') {
+      if (!subValida(corpo.sub)) throw new Erro(400, 'Este navegador usa um serviço de avisos que não reconheço.');
+      try { await enviar(corpo.sub, { titulo: 'Avisos ligados', texto: 'O Finora avisa aqui quando um limite estiver perto ou for atingido.' }); } catch (e) { throw new Erro(502, 'O serviço de avisos recusou (' + (e.statusCode || 'sem resposta') + '). Desative e ative de novo.'); }
+      return res.status(200).json({ ok: true });
+    }
+    throw new Erro(400, 'Ação desconhecida.');
+  } catch (e) {
+    if (!(e instanceof Erro)) console.error('Falha inesperada:', e.message);
+    res.status(e.status || 500).json({ erro: e instanceof Erro ? e.message : 'Falha inesperada no servidor.' });
+  }
+};
+module.exports._teste = { trocar: (w) => { webpush = w; }, subValida, vapid, mensagem };

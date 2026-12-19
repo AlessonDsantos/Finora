@@ -117,3 +117,25 @@ test('nome do gasto sem o prefixo do banco, e regra antiga continua valendo', ()
   const S = base({ regras: [{ chave: 'DEBITO VISA ELECTRON BRASIL PADARIA REAL', categoria: 'lazer' }] });
   assert.equal(N.classificar(S, { desc: 'DEBITO VISA ELECTRON BRASIL 09/12 PADARIA REAL', valor: -5 }, S.contas[0]), 'lazer');
 });
+test('teto e limites: níveis, e cada aviso uma vez só', () => {
+  const S = base({ limites: { delivery: 100, mercado: 1000 }, config: { teto: 500 }, tx: [tx('b', '2026-12-02', -85, 'IFOOD', 'delivery'), tx('b', '2026-12-03', -100, 'SUPER', 'mercado')] });
+  assert.deepEqual(N.limitesDoMes(S, '2026-12').map(x => [x.id, x.nivel]), [['teto', 0], ['cat:delivery', 80], ['cat:mercado', 0]]);
+  let a = N.alertasNovos(S, '2026-12', null); assert.deepEqual(a.novos.map(x => x.id), ['cat:delivery']);
+  assert.equal(N.alertasNovos(S, '2026-12', a.vistos).novos.length, 0);
+  S.tx.push(tx('b', '2026-12-04', -15, 'IFOOD', 'delivery')); a = N.alertasNovos(S, '2026-12', a.vistos); assert.deepEqual(a.novos.map(x => x.nivel), [100]);
+  assert.equal(N.alertasNovos(S, '2026-12', { mes: '2026-11', niveis: { 'cat:delivery': 100 } }).novos.length, 1, 'mês novo avisa de novo');
+});
+test('reserva: acompanha movimentos, ou usa o saldo do banco', () => {
+  const g = (d, v) => tx('b', d, v, 'APLICACAO', 'guardado'), S = base({ tx: [g('2026-11-05', -400), g('2026-12-10', -100)] });
+  assert.equal(N.reserva(S, '2026-12').definida, false);
+  N.informarReserva(S, 1000, '2026-12-10'); S.reserva.meta = 2000; assert.equal(N.reserva(S, '2026-12').total, 1000);
+  S.tx.push(g('2026-12-10', -50), g('2026-12-15', 200)); const r = N.reserva(S, '2026-12'); assert.equal(r.total, 850); assert.equal(r.noMes, -50);
+  S.conexoes = [{ banco: 'Nu', invest: [{ id: 'a', nome: 'A', saldo: 700 }, { id: 'b', nome: 'B', saldo: 90 }] }]; S.reserva.fora = ['b']; S.reserva.outro = 30;
+  const q = N.reserva(S, '2026-12'); assert.equal(q.total, 730); assert.equal(q.doBanco, true);
+});
+test('composição soma igual ao resumo', () => {
+  const S = base({ tx: [tx('b', '2026-12-05', 4000, 'SALARIO', 'salario'), tx('b', '2026-12-08', -1000, 'ALUGUEL', 'moradia'), tx('c', '2026-12-02', -90, 'IFOOD A', 'delivery'), tx('c', '2026-12-04', -10, 'IFOOD B', 'delivery'), tx('c', '2026-12-05', 20, 'ESTORNO', 'estorno'), tx('c', '2026-12-04', -50, 'TV 2/6', 'compras', { parcela: { n: 2, total: 6 }, mesFatura: '2026-12' })] });
+  const c = N.composicao(S, '2026-12'), r = N.resumo(S, '2026-12');
+  for (const g of Object.keys(r.grupos)) assert.equal(N.soma(c[g], x => x.valor), r.grupos[g], g);
+  assert.equal(c.entrou[0].valor, 4000); assert.deepEqual([c.dia[0].nome, c.dia[0].vezes], ['Delivery', 2]);
+});

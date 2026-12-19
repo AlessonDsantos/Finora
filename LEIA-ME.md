@@ -1,6 +1,6 @@
 # Finora
 
-App de finanças para descobrir para onde o dinheiro vai. Versão 1.6.1.
+App de finanças para descobrir para onde o dinheiro vai. Versão 1.7.
 
 ## Testar no computador antes de publicar
 
@@ -28,6 +28,13 @@ Quem cria conta com e-mail e senha precisa confirmar o e-mail antes de entrar.
 | `FIREBASE_PROJECT_ID` | `finora-4099b` |
 | `CHAVE_MESTRA` | 32 ou mais caracteres aleatórios. Criptografa as chaves de todos. Se trocar, cada pessoa precisa colar as próprias chaves de novo |
 
+   Para os avisos no celular, mais duas (opcionais, também uma vez só):
+
+| Nome | Valor |
+|---|---|
+| `FIREBASE_SERVICE_ACCOUNT` | Conteúdo inteiro do arquivo JSON baixado em Firebase, Configurações do projeto, Contas de serviço, Gerar nova chave privada. Dá acesso total ao banco de dados: nunca coloque no repositório |
+| `CRON_SECRET` | 32 ou mais letras e números aleatórios. Só a Vercel usa, para chamar a verificação diária |
+
 3. Faça um novo deploy. Variável criada depois do deploy só vale no próximo.
 4. No Firebase, Authentication, Configurações, Domínios autorizados: adicione o endereço `.vercel.app` do projeto.
 
@@ -54,6 +61,13 @@ Quem administra o Firebase consegue ver os lançamentos de todos os usuários pe
 - Pix entre pessoas da casa é neutro em Todos. Na visão de cada um, aparece em linha própria e muda o que sobra.
 - Transferência entre suas contas e dinheiro guardado não são gasto.
 - "Ainda dá para gastar" = renda − o que saiu − o que foi guardado − o que ainda vai vencer no mês.
+
+## Teto, limites, reserva e avisos
+
+- Teto geral soma todos os gastos do mês. Limites são por categoria, quantas você quiser. Valem para a casa toda.
+- O app avisa em 80% e em 100%, uma vez cada por mês: em uma janela ao abrir e, se ligado em Ajustes, por notificação.
+- A verificação das notificações roda uma vez por dia, perto das 9h. No iPhone, só funciona com o Finora instalado.
+- Reserva: usa o saldo guardado que o banco informa. Se o banco não informar, parte do valor que você digitar e acompanha os lançamentos em "Dinheiro guardado".
 
 ## Se algo der errado
 

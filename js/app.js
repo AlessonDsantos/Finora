@@ -5,7 +5,7 @@
   const e = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const hojeStr = () => new Date().toLocaleDateString('en-CA');
   let hoje = hojeStr();
-  const ui = { tela: 'inicio', mes: hoje.slice(0, 7), busca: '', cat: '', conta: '', limite: 80, oculto: false, sinc: false, pessoa: '' };
+  const ui = { tela: 'inicio', mes: hoje.slice(0, 7), busca: '', cat: '', conta: '', limite: 80, oculto: false, sinc: false, pessoa: '', grupo: '' };
   try { ui.oculto = localStorage.getItem('financas-oculto') === '1'; ui.pessoa = localStorage.getItem('financas-pessoa') || ''; } catch (x) { /* sem armazenamento */ }
   let V = null; // o que está na tela: a casa toda ou uma pessoa
   let S = null, loja = null, usuario = null, antesExemplo = null, sincAuto = false, pendenteImp = null, pendenteCon = null;
@@ -22,7 +22,7 @@
     inicio: '<path d="M4 6h16M4 12h9M13 18h7"/>', gastos: '<path d="M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6"/>',
     compromissos: '<rect x="4" y="5" width="16" height="16" rx="2"/><path d="M4 10h16M8 3v4M16 3v4M9 15l2 2 4-4"/>', futuro: '<path d="M4 19V9M10 19V5M16 19v-6M22 19H2"/>',
     ajustes: '<path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/>',
-    esq: '<path d="M15 5l-7 7 7 7"/>', dir: '<path d="M9 5l7 7-7 7"/>', olho: '<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
+    esq: '<path d="M15 5l-7 7 7 7"/>', baixo: '<path d="M6 9l6 6 6-6"/>', dir: '<path d="M9 5l7 7-7 7"/>', olho: '<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
     olhoN: '<path d="M3 3l18 18M10 5.2A10 10 0 0 1 12 5c6 0 10 7 10 7a18 18 0 0 1-3 3.7M6.500 6.500A17 17 0 0 0 2 12s4 7 10 7a10 10 0 0 0 4.500-1.100"/>',
     sinc: '<path d="M20 11a8 8 0 0 0-14-4L4 9M4 4v5h5M4 13a8 8 0 0 0 14 4l2-2M20 20v-5h-5"/>', x: '<path d="M6 6l12 12M18 6L6 18"/>'
   };
@@ -104,41 +104,65 @@
     $('#tela').innerHTML = { inicio, gastos, compromissos, futuro, ajustes }[ui.tela]();
   }
 
+  // Cada parte do mês em uma linha que abre e mostra do que é feita
+  const EXPLICA = {
+    entrou: 'Salário, Pix recebidos e outras entradas. O que passa de uma conta da casa para outra não conta.',
+    fixas: 'Vêm das categorias Moradia, Água/luz/internet, Empréstimos e Seguros/impostos, e do que você confirmou como conta fixa em Compromissos.',
+    parcelas: 'Compras parceladas no cartão de crédito. Aqui entra só a parcela cobrada neste mês.',
+    assinaturas: 'Streaming, academia e outros serviços que cobram todo mês.',
+    dia: 'Tudo que não é conta fixa, parcela ou assinatura: compras à vista no cartão, débito, Pix e dinheiro.'
+  };
+  function fluxo(r, tinha, res) {
+    const G = N.GRUPOS, C = N.composicao(V, ui.mes), positivo = res >= 0, guardou = Math.max(0, r.guardado), trocas = Object.entries(r.entre).filter(x => x[1]);
+    const base = Math.max(tinha, r.saiu + r.enviado + guardou) || 1, pc = (v) => (Math.max(0, v) / base * 100).toFixed(2) + '%', doTotal = (v) => tinha > 0 ? Math.round(v / tinha * 100) + '% da renda' : '';
+    const nomes = (l) => l.slice(0, 2).map(x => x.nome).join(', ') + (l.length > 2 ? ` e mais ${l.length - 2}` : '');
+    const linha = (g, nome, v, sinal) => {
+      const l = C[g], ab = ui.grupo === g && l.length > 0;
+      return `<li><button class="gr" data-acao="grupo" data-g="${g}" aria-expanded="${ab}" ${l.length ? '' : 'disabled'}><i class="pt" style="--cor:${g === 'entrou' ? 'var(--renda)' : cor(g)}"></i><span class="tx"><b>${nome}</b><small>${l.length ? e(nomes(l)) : 'Nada neste mês'}</small></span><span class="vl"><b class="v">${sinal && v > 0 ? '− ' : ''}${R(Math.abs(v))}</b><small>${g === 'entrou' ? '' : doTotal(v)}</small></span>${ic('baixo')}</button>${ab ? `<div class="dentro"><p class="fraca pequena">${EXPLICA[g]}</p><ul>${l.slice(0, 12).map(x => `<li>${x.categoria ? `<button data-acao="ver-cat" data-cat="${e(x.categoria)}">` : '<div>'}<span>${e(x.nome)}${x.parcela ? ` <small class="fraca">${x.parcela.n} de ${x.parcela.total}, ${e(contaCurta(contaDe(x.conta)))}</small>` : x.vezes > 1 ? ` <small class="fraca">${x.vezes} lançamentos</small>` : ''}</span><span class="v">${R(x.valor)}</span>${x.categoria ? '</button>' : '</div>'}</li>`).join('')}</ul>${l.length > 12 ? `<p class="fraca pequena">E mais ${l.length - 12}, em Gastos.</p>` : ''}${g === 'dia' ? '<p class="fraca pequena">Toque em uma categoria para ver os lançamentos.</p>' : g === 'entrou' ? '' : '<button class="texto" data-acao="ir" data-tela="compromissos">Abrir Compromissos</button>'}</div>` : ''}</li>`;
+    };
+    const simples = (nome, sub, v, c, sinal) => `<li><div class="gr"><i class="pt" style="--cor:${c}"></i><span class="tx"><b>${nome}</b><small>${sub}</small></span><span class="vl"><b class="v">${sinal}${R(Math.abs(v))}</b></span></div></li>`;
+    const fatia = (v, c) => v > 0 ? `<i style="--larg:${pc(v)};--cor:${c}"></i>` : '';
+    return `<section class="folha fluxo"><h2>Para onde foi o dinheiro</h2>
+      <div class="pilha-barra" aria-hidden="true"><div>${Object.keys(G).map(g => fatia(r.grupos[g], cor(g))).join('')}${fatia(r.enviado, 'var(--renda)')}${fatia(guardou, 'var(--ouro)')}${positivo ? fatia(res, 'var(--bom)') : ''}</div>${positivo ? '' : `<span style="left:${pc(tinha)}"></span>`}</div>
+      ${positivo ? '' : '<p class="pequena fraca">O traço marca onde acabou o que entrou.</p>'}
+      <ul class="grupos">${linha('entrou', 'Entrou', r.entrou)}${trocas.filter(x => x[1] > 0).map(([id, v]) => simples('De ' + e(nomeP(id)), 'Pix entre vocês', v, 'var(--renda)', '')).join('')}
+      ${Object.keys(G).map(g => linha(g, G[g], r.grupos[g], true)).join('')}${trocas.filter(x => x[1] < 0).map(([id, v]) => simples('Para ' + e(nomeP(id)), 'Pix entre vocês', v, 'var(--renda)', '− ')).join('')}${guardou ? simples('Guardado', 'Foi para a reserva, não é gasto', guardou, 'var(--ouro)', '− ') : ''}</ul>
+      <div class="fim"><b>${positivo ? 'Sobra' : 'Falta'}</b><b class="v ${positivo ? 'bom' : 'ruim'}">${R(Math.abs(res))}</b></div>${S.config.modoCartao === 'fatura' ? '<p class="pequena fraca">Compras do cartão contam no mês da fatura.</p>' : ''}</section>`;
+  }
+  const corNivel = (x) => x.nivel === 100 ? 'var(--ruim)' : x.nivel === 80 ? 'var(--assinaturas)' : 'var(--dia)';
+  const falta = (x) => x.gasto > x.limite ? `Passou ${R(x.gasto - x.limite)}` : x.gasto === x.limite ? 'Chegou no limite' : `Restam ${R(x.limite - x.gasto)}`;
+  function blocoLimites() {
+    const l = N.limitesDoMes(S, ui.mes);
+    return `<section class="folha depois"><h2>Teto e limites do mês</h2>${l.length ? `<div class="barras">${l.map(x => `<button class="barra ${x.id === 'teto' ? 'teto' : ''}" ${x.id === 'teto' ? 'data-acao="ir" data-tela="gastos"' : `data-acao="ver-cat" data-cat="${e(x.id.slice(4))}"`}><b>${e(x.nome)}</b><span>${R(x.gasto)} de ${R(x.limite)}</span><span class="t"><i style="--larg:${Math.min(100, x.uso * 100)}%;--cor:${corNivel(x)}"></i></span><small class="${x.nivel === 100 ? 'ruim' : x.nivel ? 'aviso' : 'fraca'}">${Math.round(x.uso * 100)}% usado</small><small class="${x.nivel === 100 ? 'ruim' : x.nivel ? 'aviso' : 'fraca'}">${falta(x)}</small></button>`).join('')}</div>` : '<p class="fraca pequena">Defina um teto para o mês todo e limites para as categorias que mais pesam. O app avisa quando chegar perto.</p>'}<button class="texto" data-acao="limites">${l.length ? 'Mudar teto e limites' : 'Definir teto e limites'}</button></section>`;
+  }
+  function blocoReserva() {
+    const v = N.reserva(S, ui.mes);
+    if (!v.definida) return '<section class="folha depois"><h2>Reserva</h2><p class="fraca pequena">Acompanhe quanto você já guardou e quanto falta para a sua meta.</p><button class="texto" data-acao="reserva">Criar reserva</button></section>';
+    const u = v.meta ? v.total / v.meta : 0;
+    return `<section class="folha depois reserva"><h2>Reserva</h2><strong>${R(v.total)}</strong>${v.meta ? `<div class="barra"><span class="t"><i style="--larg:${Math.min(100, u * 100)}%;--cor:var(--bom)"></i></span><small class="fraca">${Math.floor(u * 100)}% da meta</small><small class="fraca">${v.total >= v.meta ? 'Meta alcançada' : 'Faltam ' + R(v.meta - v.total)}</small></div>` : ''}<p class="pequena ${v.noMes > 0 ? 'bom' : 'fraca'}">${v.noMes > 0 ? `${R(v.noMes)} guardados neste mês` : v.noMes < 0 ? `${R(-v.noMes)} retirados neste mês` : 'Nada guardado neste mês ainda'}</p><div class="linha-bt"><button class="bt" data-acao="guardar">Guardar ou retirar</button><button class="texto" data-acao="reserva">Ajustar</button></div></section>`;
+  }
+
   function inicio() {
     if (!S.tx.length) return vindaVazia();
-    const r = N.resumo(V, ui.mes), atual = ui.mes === hoje.slice(0, 7), G = N.GRUPOS;
-    const tinha = N.arred(r.entrou + r.recebido), base = Math.max(tinha, r.saiu + r.enviado + Math.max(0, r.guardado)) || 1, pc = (v) => (Math.max(0, v) / base * 100).toFixed(2) + '%';
-    let ac = 0;
-    const linhas = Object.keys(G).map(g => {
-      const v = r.grupos[g], h = `<button class="l" data-acao="ir" data-tela="${g === 'dia' ? 'gastos' : 'compromissos'}"><span class="n">${G[g]}</span><span class="tr"><i style="--de:${pc(ac)};--larg:${pc(v)};--cor:${cor(g)}"></i></span><span class="v">${v > 0 ? '−' : ''} ${R(Math.abs(v))}</span></button>`;
-      ac += Math.max(0, v); return h;
-    }).join('');
-    const trocas = Object.entries(r.entre).filter(x => x[1]), veio = r.entrou, linhaP = (id, v, de, nome) => `<div class="l"><span class="n">${nome} ${e(nomeP(id))}</span><span class="tr"><i style="--de:${pc(de)};--larg:${pc(Math.abs(v))};--cor:var(--renda)"></i></span><span class="v">${v < 0 ? '−' : ''} ${R(Math.abs(v))}</span></div>`;
-    let pe = veio; const deles = trocas.filter(x => x[1] > 0).map(([id, v]) => { const h = linhaP(id, v, pe, 'De'); pe += v; return h; }).join('');
-    const paraEles = trocas.filter(x => x[1] < 0).map(([id, v]) => { const h = linhaP(id, v, ac, 'Para'); ac -= v; return h; }).join('');
-    const guard = r.guardado > 0 ? `<div class="l"><span class="n">Guardado</span><span class="tr"><i style="--de:${pc(ac)};--larg:${pc(r.guardado)};--cor:var(--bom)"></i></span><span class="v">${R(r.guardado)}</span></div>` : '';
+    const r = N.resumo(V, ui.mes), atual = ui.mes === hoje.slice(0, 7), G = N.GRUPOS, tinha = N.arred(r.entrou + r.recebido);
+    const trocas = Object.entries(r.entre).filter(x => x[1]);
     const res = N.arred(r.resultado - Math.max(0, r.guardado)), positivo = res >= 0;
-    const barraFim = positivo ? [pc(tinha - res), pc(res)] : [pc(tinha), pc(-res)];
     const nomeM = N.nomeMes(ui.mes).split(' ')[0];
     const frase = atual
       ? (tinha === 0 ? `Nenhuma entrada em ${nomeM} até agora` : positivo ? `Até agora, sobram ${R(res)} em ${nomeM}` : `Em ${nomeM}, já saíram ${R(-res)} a mais do que entrou`)
       : (positivo ? `Em ${nomeM}, sobraram ${R(res)}` : `Em ${nomeM}, faltaram ${R(-res)}`);
     const motivos = N.diagnostico(V, ui.mes, hoje, R).slice(0, 5);
     const maior = Object.entries(G).sort((a, b) => r.grupos[b[0]] - r.grupos[a[0]])[0];
-    const esq = `<section class="folha"><h2>Para onde foi</h2><div class="escoa" style="--renda-ate:${pc(tinha)}">
-        <div class="l"><span class="n">Entrou</span><span class="tr"><i style="--de:0%;--larg:${pc(r.entrou)};--cor:var(--renda)"></i></span><span class="v">${R(r.entrou)}</span></div>
-        ${deles}${linhas}${paraEles}${guard}
-        <div class="l fim"><span class="n">${positivo ? 'Sobra' : 'Falta'}</span><span class="tr"><i style="--de:${barraFim[0]};--larg:${barraFim[1]};--cor:var(--${positivo ? 'bom' : 'ruim'})"></i></span><span class="v ${positivo ? 'bom' : 'ruim'}">${R(Math.abs(res))}</span></div></div>
-        <p class="legenda pequena fraca">A linha tracejada marca até onde vai o que entrou${r.recebido ? ', contando o que veio de casa' : ''}.${S.config.modoCartao === 'fatura' ? ' Compras do cartão contam no mês da fatura.' : ''}</p></section>
+    const esq = `${fluxo(r, tinha, res)}
       <section class="folha motivo"><h2>Por que ${positivo && !atual ? 'sobrou só isso' : 'não sobra'}</h2>${motivos.length ? `<ul class="motivos">${motivos.map(m => `<li class="${m.tipo}">${e(m.txt)}${m.cat ? `<button class="texto" data-acao="ver-cat" data-cat="${e(m.cat)}">Ver lançamentos</button>` : ''}</li>`).join('')}</ul>` : '<p class="fraca">Nada fora do normal neste mês. Com mais meses de lançamentos, a comparação fica melhor.</p>'}</section>`;
     let dir = '', lado = `<div class="lado par-n"><div><p>Entrou</p><b>${R(r.entrou)}</b></div><div><p>Saiu</p><b>${R(r.saiu)}</b></div>${trocas.map(([id, v]) => `<div><p>${v > 0 ? 'De' : 'Para'} ${e(nomeP(id))}</p><b>${R(Math.abs(v))}</b></div>`).join('')}${r.guardado > 0 ? `<div><p>Guardado</p><b>${R(r.guardado)}</b></div>` : ''}</div>`;
+    if (!V.pessoa) dir += blocoLimites();
     if (atual) {
-      const p = N.podeGastar(V, hoje), v = N.aVencer(V, hoje);
-      lado = `<div class="lado">${p.temRenda ? (p.valor > 0 ? `<p>Ainda dá para gastar</p><strong>${R(p.valor)}</strong><p>São ${R(p.porDia)} por dia até o fim do mês, já separando o que falta vencer.</p>` : `<p>O mês já passou do limite em</p><strong>${R(-p.valor)}</strong><p>A conta inclui o que ainda vai vencer. Cada gasto novo aumenta a falta.</p>`) : '<p>Informe sua renda mensal para saber quanto ainda dá para gastar.</p>'}<button class="texto" data-acao="renda">Renda considerada: ${R(p.renda)}</button></div>`;
-      if (v.length) dir += `<section class="folha depois"><h2>Ainda vai vencer</h2><ul class="lista">${v.slice(0, 6).map(x => `<li><div class="item"><span class="n">${e(x.nome)}</span><span class="v">${R(x.valor)}</span><small>${x.data < hoje ? 'Era para ' + diaCurto(x.data) + ', ainda não apareceu' : 'Dia ' + diaCurto(x.data)}</small></div></li>`).join('')}</ul>${v.length > 6 ? `<p class="pequena fraca">E mais ${v.length - 6}, em Compromissos.</p>` : ''}</section>`;
+      const p = N.podeGastar(V, hoje), v = N.aVencer(V, hoje), TIPO = { fixas: 'Conta fixa', assinaturas: 'Assinatura', parcelas: 'Parcela do cartão' };
+      lado = `<div class="lado">${p.temRenda ? (p.valor > 0 ? `<p>Ainda dá para gastar</p><strong>${R(p.valor)}</strong><p>São ${R(p.porDia)} por dia até o fim do mês, já separando ${p.falta ? `os ${R(p.falta)} que falta pagar` : 'as contas do mês'}.</p>` : `<p>O mês já passou do que entra em</p><strong>${R(-p.valor)}</strong><p>A conta inclui o que ainda falta pagar. Cada gasto novo aumenta a falta.</p>`) : '<p>Informe sua renda mensal para saber quanto ainda dá para gastar.</p>'}<button class="texto" data-acao="renda">Renda considerada: ${R(p.renda)}</button></div>`;
+      if (v.length) dir += `<section class="folha depois"><h2>Falta pagar este mês</h2><p class="fraca pequena">Contas e assinaturas que se repetem e parcelas do cartão que ainda não apareceram no extrato.</p><ul class="lista">${v.slice(0, 6).map(x => `<li><div class="item"><span class="n">${e(N.titulo(x.nome))}</span><span class="v">${R(x.valor)}</span><small>${TIPO[x.tipo]}</small><small class="${x.data < hoje ? 'aviso' : ''}">${x.data < hoje ? 'Era dia ' + diaCurto(x.data) : 'Dia ' + diaCurto(x.data)}</small></div></li>`).join('')}</ul>${v.length > 6 ? `<p class="pequena fraca">E mais ${v.length - 6}, em Compromissos.</p>` : ''}<p class="pequena"><b>Total: ${R(p.falta)}</b></p></section>`;
     }
-    const lim = Object.entries(S.limites);
-    if (!V.pessoa) dir += `<section class="folha depois"><h2>Limites do mês</h2>${lim.length ? `<div class="barras">${lim.map(([c, l]) => { const g = r.categorias[c] || 0; return `<button class="barra" data-acao="limites"><b>${e(N.categoria(S, c).nome)}</b><span class="${g > l ? 'ruim' : ''}">${R(g)} de ${R(l)}</span><span class="t"><i style="--larg:${Math.min(100, Math.max(0, g / l * 100))}%;--cor:var(--${g > l ? 'ruim' : 'dia'})"></i></span></button>`; }).join('')}</div>` : '<p class="fraca pequena">Escolha até 3 categorias que mais pesam e defina um teto.</p>'}<button class="texto" data-acao="limites">${lim.length ? 'Mudar limites' : 'Definir limites'}</button></section>`;
+    if (!V.pessoa) dir += blocoReserva();
     return topo(true) + `<section class="painel"><div><h1>${comNome(frase)}</h1>${r.saiu > 0 ? `<p>O que mais pesou: ${maior[1].toLowerCase()}, com ${R(r.grupos[maior[0]])}.</p>` : ''}</div>${lado}</section><div class="duas inicio ${dir ? '' : 'uma'}"><div class="pilha">${esq}</div>${dir ? `<div class="pilha">${dir}</div>` : ''}</div>`;
   }
 
@@ -210,6 +234,7 @@
         <label>Compras à vista no cartão contam<select name="modoCartao"><option value="compra">no mês da compra</option><option value="fatura" ${c.modoCartao === 'fatura' ? 'selected' : ''}>no mês em que a fatura vence</option></select></label><div><button class="bt forte">Salvar</button></div></form></div></section>
       <section class="folha ajuste"><header><h2>Categorias</h2><p class="fraca">Crie só se as prontas não servirem.</p></header><div class="corpo">${S.categorias.length ? `<ul class="lista">${S.categorias.map(x => `<li><div class="item"><span class="n">${e(x.nome)}</span><button class="bt perigo" data-acao="apagar-cat" data-id="${e(x.id)}">Apagar</button><small>${N.GRUPOS[x.grupo]}</small></div></li>`).join('')}</ul>` : ''}<form class="form" data-form="categoria"><div class="par"><label>Nome<input name="nome" required maxlength="40"></label><label>Entra em<select name="grupo"><option value="dia">Dia a dia</option><option value="fixas">Contas fixas</option><option value="assinaturas">Assinaturas</option></select></label></div><div><button class="bt">Criar categoria</button></div></form>
         ${S.regras.length ? `<details><summary>${S.regras.length} regra${S.regras.length > 1 ? 's' : ''} que o app aprendeu com você</summary><ul class="lista">${S.regras.map((x, i) => `<li><div class="item"><span class="n">${e(N.titulo(x.chave))}</span><button class="bt" data-acao="apagar-regra" data-i="${i}">Esquecer</button><small>${e(N.categoria(S, x.categoria).nome)}</small></div></li>`).join('')}</ul></details>` : ''}</div></section>
+      ${blocoAvisos()}
       ${instalado() ? '' : '<section class="folha ajuste"><header><h2>Instalar</h2><p class="fraca">O Finora vira um ícone no celular ou no computador e abre em tela cheia.</p></header><div class="corpo"><div><button class="bt" data-acao="instalar">Instalar neste aparelho</button></div></div></section>'}
       <section class="folha ajuste"><header><h2>Seus dados</h2><p class="fraca">${loja.tipo === 'nuvem' ? `Guardados na nuvem, como ${e(usuario && usuario.email)}. Outros usuários não veem seus dados, mas quem administra este Finora tem acesso ao banco de dados.` : 'Guardados só neste navegador. Se limpar o histórico dele, perde tudo: baixe uma cópia.'}</p></header><div class="corpo"><div class="linha-bt"><button class="bt" data-acao="backup">Baixar cópia</button><button class="bt" data-acao="restaurar">Restaurar cópia</button><button class="bt" data-acao="csv">Baixar planilha CSV</button><button class="bt" data-acao="exemplo" ${loja.tipo === 'exemplo' ? 'disabled' : ''}>Ver exemplo</button><button class="bt perigo" data-acao="limpar">Apagar tudo</button>${usuario ? '<button class="bt" data-acao="sair">Sair da conta</button>' : ''}</div></div></section></div>`;
   }
@@ -247,12 +272,25 @@
   function formConta(c) {
     abrir(c.nome, `<form class="form" data-form="conta" data-id="${e(c.id)}"><label>Nome<input name="nome" required maxlength="40" value="${e(c.nome)}"></label>${campoPessoa(N.donoDaConta(S, c.id))}${c.tipo === 'cartao' ? `<div class="par"><label>Dia em que fecha<input type="number" name="fecha" min="1" max="31" value="${c.fecha || ''}"></label><label>Dia em que vence<input type="number" name="vence" min="1" max="31" value="${c.vence || ''}"></label></div>` : ''}<div class="linha-bt"><button class="bt forte">Salvar</button><button type="button" class="bt perigo" data-acao="apagar-conta" data-id="${e(c.id)}">Apagar conta e lançamentos</button></div></form>`);
   }
+  function linhaLimite(c, v) {
+    const op = ['dia', 'fixas', 'assinaturas'].map(g => `<optgroup label="${N.GRUPOS[g]}">${N.categoriasDe(S).filter(x => x.grupo === g && x.id !== 'estorno').map(x => `<option value="${e(x.id)}" ${x.id === c ? 'selected' : ''}>${e(x.nome)}</option>`).join('')}</optgroup>`).join('');
+    return `<div class="lim"><label><span class="so-leitor">Categoria</span><select name="c"><option value="">Escolha a categoria</option>${op}</select></label><label><span class="so-leitor">Limite por mês</span><input name="v" inputmode="decimal" placeholder="Limite" value="${brl(+v || 0)}"></label><button type="button" class="icone" data-acao="tirar-limite" aria-label="Tirar este limite">${ic('x')}</button></div>`;
+  }
   function formLimites() {
-    const l = Object.entries(S.limites), ops = (s) => '<option value="">Nenhuma</option>' + N.categoriasDe(S).filter(c => c.grupo === 'dia' && c.id !== 'estorno').map(c => `<option value="${e(c.id)}" ${c.id === s ? 'selected' : ''}>${e(c.nome)}</option>`).join('');
-    const m = [1, 2, 3].map(i => N.resumo(S, N.somaMes(hoje.slice(0, 7), -i)).categorias), med = {};
-    m.forEach(x => Object.keys(x).forEach(c => { med[c] = (med[c] || 0) + x[c] / 3; }));
-    const top = Object.entries(med).filter(x => N.categoria(S, x[0]).grupo === 'dia' && x[0] !== 'outros').sort((a, b) => b[1] - a[1]).slice(0, 3);
-    abrir('Limites do mês', `${top.length ? `<p class="fraca pequena">Sua média: ${top.map(([c, v]) => `${e(N.categoria(S, c).nome)} ${R(v)}`).join(', ')}.</p>` : ''}<form class="form" data-form="limites">${[0, 1, 2].map(i => `<div class="par"><label>Categoria<select name="c${i}">${ops(l[i] && l[i][0])}</select></label>${campoV('v' + i, 'Teto por mês', l[i] ? +l[i][1] : 0, ' ')}</div>`).join('')}<button class="bt forte">Salvar limites</button></form>`);
+    const mes = hoje.slice(0, 7), ant = [1, 2, 3].map(i => N.resumo(S, N.somaMes(mes, -i))).filter(x => x.saiu > 0), med = {}, n = ant.length || 1;
+    ant.forEach(x => Object.keys(x.categorias).forEach(c => { med[c] = (med[c] || 0) + x.categorias[c] / n; }));
+    const top = Object.entries(med).filter(x => N.categoria(S, x[0]).grupo === 'dia' && x[0] !== 'outros').sort((a, b) => b[1] - a[1]).slice(0, 4), l = Object.entries(S.limites);
+    abrir('Teto e limites', `<form class="form" data-form="limites">${campoV('teto', 'Teto geral do mês', +S.config.teto || 0, ' ')}<p class="fraca pequena" style="margin-top:-.6rem">Soma todos os gastos: contas fixas, parcelas, assinaturas e dia a dia.${ant.length ? ` Sua média é ${R(N.soma(ant, x => x.saiu) / n)}.` : ''}</p>
+      <div><h3>Limites por categoria</h3>${top.length ? `<p class="fraca pequena">Sua média: ${top.map(([c, v]) => `${e(N.categoria(S, c).nome)} ${R(v)}`).join(', ')}.</p>` : ''}</div>
+      <div id="limites" class="form">${(l.length ? l : [['', 0]]).map(([c, v]) => linhaLimite(c, v)).join('')}</div><div><button type="button" class="bt" data-acao="mais-limite">Adicionar categoria</button></div><p class="fraca pequena">O app avisa em 80% e quando o limite é atingido.</p><button class="bt forte">Salvar</button></form>`);
+  }
+  function formReserva() {
+    const v = N.reserva(S, hoje.slice(0, 7));
+    abrir('Reserva', `<form class="form" data-form="reserva">${v.itens.length ? `<div><h3>Veio do banco</h3><p class="fraca pequena">Marque o que faz parte da reserva. O saldo se atualiza sozinho.</p><ul class="lista">${v.itens.map(i => `<li style="padding:.6rem 0"><label class="marca-ok"><input type="checkbox" name="inv" value="${e(i.id)}" ${i.conta ? 'checked' : ''}><span>${e(i.nome)}<br><small class="fraca">${e(i.banco)}, ${R(i.saldo)}</small></span></label></li>`).join('')}</ul></div>${campoV('outro', 'Guardado em outro lugar', v.outro, ' ')}` : `${campoV('total', 'Quanto você tem guardado hoje', v.total, ' ')}<p class="fraca pequena" style="margin-top:-.6rem">Seu banco não informou o saldo guardado. Informe uma vez: depois, o app soma o que você guardar e desconta o que retirar, pelos lançamentos em “Dinheiro guardado”.</p>`}${campoV('meta', 'Meta da reserva', v.meta, ' ')}<button class="bt forte">Salvar</button></form>`);
+  }
+  function formGuardar() {
+    const doBanco = N.reserva(S, hoje.slice(0, 7)).doBanco;
+    abrir('Guardar ou retirar', `<form class="form" data-form="guardar"><div class="escolha"><label><input type="radio" name="sentido" value="-1" checked>Guardei</label><label><input type="radio" name="sentido" value="1">Retirei</label></div>${campoV('valor', 'Valor', 0)}<div class="par"><label>Conta<select name="conta">${S.contas.filter(c => c.tipo === 'banco').map(c => `<option value="${e(c.id)}">${e(c.nome)}</option>`).join('')}</select></label><label>Data<input type="date" name="data" value="${hoje}" required></label></div><p class="fraca pequena">Isto só anota, não movimenta dinheiro. Se você guardou pelo banco, não precisa anotar: o lançamento chega sozinho em até um dia.${doBanco ? ' O total da reserva muda quando o banco atualizar o saldo.' : ''}</p><button class="bt forte">Salvar</button></form>`);
   }
   function formPessoa(t) { abrir('Editar pessoa', `<form class="form" data-form="pessoa" data-id="${e(t.id)}"><label>Nome completo, como aparece no extrato<input name="nome" required maxlength="80" value="${e(t.nome)}"></label>${campoV('renda', 'Renda mensal, já com descontos', +t.renda || 0, ' ')}<p class="fraca pequena">Com a renda em branco, o app usa a média dos últimos 3 meses.</p><button class="bt forte">Salvar</button></form>`); }
   function formRenda() {
@@ -312,7 +350,29 @@
     pessoa(f, id) { const t = S.titulares.find(x => x.id === id); t.nome = f.get('nome').trim().replace(/[,;]/g, ' '); t.renda = valorDe(f, 'renda'); salvarTx(reclassificar()); salvarGeral(); recado('Pessoa salva.'); },
     renda(f) { if (f.has('renda')) S.config.renda = valorDe(f, 'renda'); else { S.titulares.forEach(t => { if (f.has('r-' + t.id)) t.renda = valorDe(f, 'r-' + t.id); }); S.config.renda = 0; } salvarGeral(); recado('Renda salva.'); },
     categoria(f) { S.categorias.push({ id: 'u' + N.novoId(), nome: f.get('nome').trim(), grupo: f.get('grupo') }); salvarGeral(); recado('Categoria criada.'); },
-    limites(f) { const l = {}; [0, 1, 2].forEach(i => { const v = valorDe(f, 'v' + i); if (f.get('c' + i) && v) l[f.get('c' + i)] = v; }); S.limites = l; salvarGeral(); recado('Limites salvos.'); },
+    limites(f) {
+      const cs = f.getAll('c'), vs = f.getAll('v'), l = {};
+      for (let i = 0; i < cs.length; i++) {
+        const v = Math.abs(N.numero(vs[i])) || 0; if (!cs[i] && !v) continue;
+        if (!cs[i]) return 'Escolha a categoria de cada limite ou tire a linha.';
+        if (!v) return `Digite o limite de ${N.categoria(S, cs[i]).nome}.`;
+        if (l[cs[i]]) return `${N.categoria(S, cs[i]).nome} aparece duas vezes.`;
+        l[cs[i]] = N.arred(v);
+      }
+      S.limites = l; S.config.teto = valorDe(f, 'teto'); salvarGeral(); recado('Teto e limites salvos.');
+    },
+    reserva(f) {
+      S.reserva = { ...S.reserva, meta: valorDe(f, 'meta') };
+      if (f.has('total')) N.informarReserva(S, valorDe(f, 'total'), hoje);
+      else { const sim = f.getAll('inv'); S.reserva.fora = N.reserva(S, hoje.slice(0, 7)).itens.map(i => i.id).filter(id => !sim.includes(id)); S.reserva.outro = valorDe(f, 'outro'); }
+      salvarGeral(); recado('Reserva salva.');
+    },
+    guardar(f) {
+      const v = valorDe(f, 'valor'), s = +f.get('sentido'); if (!v) return 'Digite um valor maior que zero.';
+      if (!contaDe(f.get('conta'))) return 'Escolha a conta.'; if (!N.ehData(f.get('data'))) return 'Escolha uma data válida.';
+      const t = { id: N.novoId(), conta: f.get('conta'), data: f.get('data'), desc: s < 0 ? 'Guardado na reserva' : 'Retirado da reserva', valor: v * s, origem: 'manual', categoria: 'guardado', catManual: true };
+      S.tx.push(t); salvarTx([t]); recado(s < 0 ? 'Anotado na reserva.' : 'Retirada anotada.');
+    },
     conectar: enviarConexao, chaves: enviarChaves, vincular: enviarVinculo, importar: confirmarImportacao, mapa: aplicarMapa
   };
   function reclassificar() { // só mexe no que você não escolheu à mão
@@ -379,9 +439,9 @@
   }
 
   // ---------- Open Finance ----------
-  async function ponte(corpo) {
+  async function ponte(corpo, onde) {
     const t = await usuario.getIdToken();
-    let r; try { r = await fetch('/api/pluggy', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + t }, body: JSON.stringify(corpo) }); } catch (x) { throw new Error('Sem conexão com a internet.'); }
+    let r; try { r = await fetch(onde || '/api/pluggy', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + t }, body: JSON.stringify(corpo) }); } catch (x) { throw new Error('Sem conexão com a internet.'); }
     const j = await r.json().catch(() => null);
     if (!j) throw new Error(r.status === 404 ? 'A pasta api não foi publicada na Vercel.' : 'O servidor não respondeu direito (erro ' + r.status + ').');
     if (!r.ok) throw new Error(j.erro || 'Erro ' + r.status);
@@ -468,12 +528,13 @@
           novos += a.novos.length; a.novos.concat(a.atualizados).forEach(t => salvar.add(t)); await apagarTx(a.removidos);
         }
         N.marcarTransferencias(S).forEach(t => salvar.add(t));
-        if (quem.id) con.titular = quem.id; con.ultima = new Date().toISOString(); con.atualizadoEm = r.atualizadoEm; con.venceEm = r.venceEm; delete con.erro;
+        if (quem.id) con.titular = quem.id; con.ultima = new Date().toISOString(); con.atualizadoEm = r.atualizadoEm; con.venceEm = r.venceEm; if (r.invest) con.invest = r.invest; delete con.erro;
         await salvarTx([...salvar]);
       } catch (x) { if (loja !== dono) return; erros++; con = S.conexoes.find(c => c.id === id); if (con) con.erro = x.message; }
       await salvarGeral();
     }
     ui.sinc = false; if (!$('#janela').open) desenhar();
+    if (!$('#janela').open) mostrarAlertas();
     if (!calado || novos) recado(erros ? 'Algum banco não atualizou. Veja o aviso no topo.' : novos ? `${novos} lançamentos novos do banco.` : 'Tudo em dia. Nenhum lançamento novo.');
   }
 
@@ -497,6 +558,10 @@
     pessoa(b) { trocarPessoa(b.dataset.id); const n = [...document.querySelectorAll('.pessoas button')].find(x => x.dataset.id === b.dataset.id); if (n) n.focus({ preventScroll: true }); },
     'editar-pessoa'(b) { formPessoa(S.titulares.find(t => t.id === b.dataset.id)); },
     'ver-cat'(b) { ui.tela = 'gastos'; ui.cat = b.dataset.cat; ui.limite = 80; desenhar(); scrollTo(0, 0); },
+    grupo(b) { ui.grupo = ui.grupo === b.dataset.g ? '' : b.dataset.g; desenhar(); const n = $(`.gr[data-g="${b.dataset.g}"]`); if (n) n.focus({ preventScroll: true }); },
+    reserva: formReserva, guardar: formGuardar,
+    'mais-limite'() { $('#limites').insertAdjacentHTML('beforeend', linhaLimite('', 0)); $('#limites .lim:last-child select').focus(); },
+    'tirar-limite'(b) { b.closest('.lim').remove(); },
     'mais-linhas'() { ui.limite += 150; $('#lista').innerHTML = listaTx(); },
     novo: formNovo, fechar, limites: formLimites, renda: formRenda, conectar: formConectar,
     chaves(b) { formChaves(S.titulares.find(t => t.id === b.dataset.id)); },
@@ -523,7 +588,7 @@
     limpar() { if (loja.tipo === 'exemplo') return ACOES['sair-exemplo'](); confirmar('Apagar tudo', `Vai apagar ${S.tx.length} lançamentos, contas, parcelas e ajustes. Não dá para desfazer.`, 'Apagar tudo', async () => { await loja.limpar(); S = { ...D.vazio(), tx: [] }; ui.tela = 'inicio'; desenhar(); recado('Tudo apagado.'); }); },
     exemplo() { antesExemplo = { S, loja }; loja = D.memoria(); S = window.gerarExemplo(hoje); ui.tela = 'inicio'; ui.mes = hoje.slice(0, 7); desenhar(); scrollTo(0, 0); },
     'sair-exemplo'() { ({ S, loja } = antesExemplo); antesExemplo = null; ui.tela = 'inicio'; desenhar(); },
-    sair() { if (loja) loja.parar(); firebase.auth().signOut(); }
+    async sair() { try { await desligarAparelho(); } catch (x) { console.warn(x.message); } if (loja) loja.parar(); firebase.auth().signOut(); }
   };
   document.addEventListener('click', (ev) => { const b = ev.target.closest('[data-acao]'); if (b && ACOES[b.dataset.acao]) ACOES[b.dataset.acao](b); });
   document.addEventListener('submit', async (ev) => {
@@ -534,6 +599,7 @@
     if (typeof r === 'string') { let p = $('.erro', fm); if (!p) { p = document.createElement('p'); p.className = 'erro ruim'; p.setAttribute('role', 'alert'); bt.before(p); } p.textContent = r; return; }
     if (r === false) return; // a próxima janela já está abrindo
     if (naJanela) fechar(); desenhar();
+    if (fm.dataset.form === 'novo') mostrarAlertas();
   });
   document.addEventListener('input', (ev) => { if (ev.target.id === 'busca') { ui.busca = ev.target.value; ui.limite = 80; $('#lista').innerHTML = listaTx(); } });
   document.addEventListener('change', (ev) => {
@@ -571,13 +637,59 @@
   addEventListener('appinstalled', () => { convite = null; $('#instalar').hidden = true; document.body.classList.remove('com-convite'); recado('Finora instalado. Abra pelo ícone na tela inicial.'); });
   mostrarInstalar();
 
+  // ---------- Avisos de limite ----------
+  const temPush = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+  const CV = 'financas-alertas';
+  // Ao abrir: uma janela com o que chegou perto ou passou. Cada aviso aparece uma vez por nível, por mês, neste aparelho.
+  function mostrarAlertas() {
+    if (!S || !loja || loja.tipo === 'exemplo' || $('#janela').open) return;
+    let vistos = {}; try { vistos = JSON.parse(localStorage.getItem(CV)) || {}; } catch (x) { /* ok */ }
+    const a = N.alertasNovos(S, hoje.slice(0, 7), vistos); if (!a.novos.length) return;
+    try { localStorage.setItem(CV, JSON.stringify(a.vistos)); } catch (x) { /* ok */ }
+    const passou = a.novos.some(x => x.nivel === 100);
+    abrir(passou ? 'Limite atingido' : 'Limite perto do fim', `<ul class="alertas">${a.novos.map(x => `<li style="--cor:${corNivel(x)}"><div><b>${e(x.nome)}</b><b class="${x.nivel === 100 ? 'ruim' : 'aviso'}">${Math.round(x.uso * 100)}%</b></div><span class="t"><i style="--larg:${Math.min(100, x.uso * 100)}%"></i></span><p>${R(x.gasto)} de ${R(x.limite)}. ${falta(x)}${x.nivel === 80 ? ` até o fim do mês` : ''}.</p></li>`).join('')}</ul><div class="linha-bt"><button class="bt forte" data-acao="fechar">Entendi</button><button class="bt" data-acao="alerta-gastos">Ver gastos</button></div>${loja.tipo === 'nuvem' && temPush() && Notification.permission === 'default' ? '<p class="fraca pequena">Quer saber sem abrir o app? <button class="texto" data-acao="push-ligar">Ativar avisos neste aparelho</button></p>' : ''}`);
+  }
+  const aparelho = () => { let i = localStorage.getItem('financas-aparelho'); if (!i) { i = 'a' + Math.random().toString(36).slice(2, 12); localStorage.setItem('financas-aparelho', i); } return i; };
+  const ponteAvisos = (c) => ponte(c, '/api/avisos');
+  const bytes = (b64) => Uint8Array.from(atob(b64.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
+  let pushAtivo = false; // este aparelho está inscrito
+  async function conferirPush() { if (!temPush() || !loja || loja.tipo !== 'nuvem') return; const w = await navigator.serviceWorker.getRegistration(); const era = pushAtivo; pushAtivo = !!(w && Notification.permission === 'granted' && await w.pushManager.getSubscription() && localStorage.getItem('financas-push') === usuario.uid); if (era !== pushAtivo && S && ui.tela === 'ajustes' && !$('#janela').open) desenhar(); }
+  function blocoAvisos() {
+    let h;
+    if (loja.tipo !== 'nuvem') h = '<p class="fraca">Disponível quando você entra com a sua conta.</p>';
+    else if (!temPush()) h = ehIOS && !instalado() ? `<p>No iPhone, os avisos só funcionam com o Finora instalado. Instale, abra pelo ícone e volte aqui.</p><div><button class="bt" data-acao="instalar">Ver como instalar</button></div>` : '<p class="fraca">Este navegador não aceita avisos.</p>';
+    else if (Notification.permission === 'denied') h = '<p>Os avisos estão bloqueados para o Finora. Libere em Configurações do aparelho, Notificações, e volte aqui.</p>';
+    else h = pushAtivo ? '<p class="bom"><b>Ligados neste aparelho.</b></p><div class="linha-bt"><button class="bt" data-acao="push-testar">Enviar teste</button><button class="bt perigo" data-acao="push-desligar">Desligar</button></div>' : '<div><button class="bt forte" data-acao="push-ligar">Ativar avisos neste aparelho</button></div>';
+    return `<section class="folha ajuste"><header><h2>Avisos no celular</h2><p class="fraca">Uma notificação quando o teto ou um limite chegar a 80% e quando for atingido. A verificação é diária, perto das 9h.</p></header><div class="corpo">${h}</div></section>`;
+  }
+  const semVolta = (x) => { console.error(x); recado(x.message || 'Não consegui concluir.'); };
+  Object.assign(ACOES, {
+    'alerta-gastos'() { fechar(); ui.tela = 'gastos'; ui.cat = ''; ui.pessoa = ''; desenhar(); scrollTo(0, 0); },
+    async 'push-ligar'(b) {
+      b.disabled = true;
+      try {
+        if (await Notification.requestPermission() !== 'granted') { recado('Sem a permissão, os avisos ficam desligados.'); return desenhar(); } // primeiro a permissão: o iPhone exige que venha direto do toque
+        const c = await ponteAvisos({ acao: 'chave' }), w = await navigator.serviceWorker.ready, velha = await w.pushManager.getSubscription();
+        if (velha) await velha.unsubscribe();
+        const sub = (await w.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: bytes(c.chave) })).toJSON();
+        await loja.ligarPush(aparelho(), sub); localStorage.setItem('financas-push', usuario.uid); pushAtivo = true; fechar(); desenhar();
+        await ponteAvisos({ acao: 'testar', sub });
+        recado(c.diario ? 'Avisos ligados. Enviei um de teste.' : 'Enviei um teste, mas a verificação diária ainda não foi configurada no servidor.');
+      } catch (x) { semVolta(x); } finally { b.disabled = false; }
+    },
+    async 'push-testar'(b) { b.disabled = true; try { const w = await navigator.serviceWorker.ready, x = await w.pushManager.getSubscription(); if (!x) throw new Error('Os avisos foram desligados neste aparelho. Ative de novo.'); await ponteAvisos({ acao: 'testar', sub: x.toJSON() }); recado('Teste enviado.'); } catch (x) { semVolta(x); } b.disabled = false; },
+    async 'push-desligar'() { try { await desligarAparelho(); recado('Avisos desligados neste aparelho.'); } catch (x) { semVolta(x); } desenhar(); }
+  });
+  async function desligarAparelho() { if (!pushAtivo) return; pushAtivo = false; localStorage.removeItem('financas-push'); await loja.desligarPush(aparelho()); const w = await navigator.serviceWorker.ready, x = await w.pushManager.getSubscription(); if (x) await x.unsubscribe(); }
+
   // ---------- Começo ----------
   function receber(novo, doServidor) {
     if (antesExemplo) { antesExemplo.S = novo; return; }
     const primeira = !S; S = novo;
     if (!$('#janela').open && document.activeElement.id !== 'busca' && !(document.activeElement.form && $('#tela').contains(document.activeElement))) desenhar();
+    if (primeira) conferirPush().catch(x => console.warn(x.message));
     if (primeira && new URLSearchParams(location.search).has('novo')) formNovo();
-    if (doServidor && !sincAuto && loja.tipo === 'nuvem') { sincAuto = true; if (S.conexoes.some(c => !c.ultima || Date.now() - Date.parse(c.ultima) > 6 * 36e5)) setTimeout(() => sincronizar(true)); }
+    if (doServidor && !sincAuto && loja.tipo === 'nuvem') { sincAuto = true; if (S.conexoes.some(c => !c.ultima || Date.now() - Date.parse(c.ultima) > 6 * 36e5)) setTimeout(() => sincronizar(true)); else setTimeout(mostrarAlertas); }
   }
   // ---------- Login ----------
   function telaCheia(html) {

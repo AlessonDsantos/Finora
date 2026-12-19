@@ -8,13 +8,14 @@ const b = (o) => Buffer.from(JSON.stringify(o)).toString('base64url'), agora = M
 const token = (x, alg) => { const t = b({ alg: alg || 'RS256', kid: 'k1' }) + '.' + b({ aud: 'proj', iss: 'https://securetoken.google.com/proj', sub: 'u', iat: agora - 5, exp: agora + 999, email: 'eu@x.com', email_verified: true, ...x }); return t + '.' + crypto.sign('RSA-SHA256', Buffer.from(t), k).toString('base64url'); };
 const ID = '11111111-2222-3333-4444-555555555555';
 const DELA = '99999999-2222-3333-4444-555555555555';
-let DONA = null, chamadas = [], auth = [];
+let invest = true, DONA = null, chamadas = [], auth = [];
 global.fetch = async (u, o) => {
   chamadas.push(u); const ok = (j) => ({ ok: true, status: 200, json: async () => j });
   if (u.includes('googleapis')) return ok({ k1: c });
   if (u.endsWith('/auth')) { const a = auth.shift(); return a ? { ok: false, status: a[0], json: async () => ({ codeDescription: a[1] }) } : ok({ apiKey: JSON.parse(o.body).clientId }); }
   if (u.includes('/items/') && u.endsWith(DELA) && o.headers['X-API-KEY'] !== DONA) return { ok: false, status: 404, json: async () => ({}) };
   if (u.includes('/items/')) return ok({ status: 'UPDATED', connector: { name: 'MeuPluggy' }, lastUpdatedAt: '2026-12-19T10:00:00Z' });
+  if (u.includes('/v2/investments')) return invest ? ok({ results: [{ id: 'i1', name: 'Caixinha', balance: 250, status: 'ACTIVE', currencyCode: 'BRL', owner: 'X' }, { id: 'i2', name: 'Velho', balance: 0 }] }) : { ok: false, status: 403, json: async () => ({}) };
   if (u.includes('/accounts')) return ok({ results: [{ id: ID, type: 'CREDIT', name: 'Cartão', number: '1234567812349876', balance: 10, taxNumber: '123', owner: 'X', creditData: { balanceCloseDate: '2026-12-03T00:00:00.000Z', balanceDueDate: '2026-12-10T00:00:00.000Z' } }] });
   return u.includes('after=') ? ok({ next: null, results: [{ id: 't2', date: '2026-12-02T01:30:00.000Z', amount: -30, description: 'Estorno' }] })
     : ok({ next: '?accountId=1&after=ab%2Bc%3D', results: [{ id: 't1', date: '2026-12-02T00:00:00.000Z', amount: 100, type: 'DEBIT', description: 'Loja', status: 'PENDING', creditCardMetadata: { installmentNumber: 2, totalInstallments: 5, billForecastDate: '2027-01' } }] });
@@ -69,4 +70,9 @@ test('chaves dentro do Finora: criptografadas, presas ao login e testadas antes 
   assert.equal((await pedir({ acao: 'lancamentos', contaId: ID, desde: '2026-01-01' }, u('ana'))).s, 400);
   assert.equal((await pedir({ acao: 'lancamentos', contaId: ID, desde: '2026-01-01', selo: b.j.selo }, u('bia'))).s, 400);
   const m = await pedir({ acao: 'migrar' }, token()); assert.ok(m.j.selo); assert.equal((await pedir({ acao: 'conexao', itemId: ID, selos: [m.j.selo] }, token())).s, 200);
+});
+test('saldo guardado vem quando o banco informa e não atrapalha quando não informa', async () => {
+  const p = () => pedir({ acao: 'conexao', itemId: ID }, token());
+  assert.deepEqual((await p()).j.invest, [{ id: 'i1', nome: 'Caixinha', saldo: 250 }]);
+  invest = false; const r = await p(); assert.equal(r.s, 200); assert.equal(r.j.invest, null); assert.equal(r.j.contas.length, 1); invest = true;
 });

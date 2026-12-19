@@ -1,5 +1,5 @@
 // Busca sempre a versão nova na internet; sem internet, usa a guardada.
-const CACHE = 'financas-8';
+const CACHE = 'financas-9';
 const BASE = ['./', 'index.html', 'css/app.css', 'fontes/display.woff2', 'fontes/texto.woff2', 'js/config.js', 'js/nucleo.js', 'js/dados.js', 'js/app.js', 'vendor/firebase-app-compat.js', 'vendor/firebase-auth-compat.js', 'vendor/firebase-firestore-compat.js', 'manifest.webmanifest', 'icons/icone-192.png'];
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(BASE)).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(l => Promise.all(l.filter(k => k.startsWith('financas-') && k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())));
@@ -10,4 +10,13 @@ self.addEventListener('fetch', e => {
     if (r.ok) { const c = r.clone(); e.waitUntil(caches.open(CACHE).then(k => k.put(e.request, c))); }
     return r;
   }).catch(() => caches.match(e.request, { ignoreSearch: true }).then(r => r || Response.error())));
+});
+// Avisos de limite
+self.addEventListener('push', e => {
+  let m = {}; try { m = e.data.json(); } catch (x) { /* sem texto */ }
+  e.waitUntil(self.registration.showNotification(m.titulo || 'Finora', { body: m.texto || 'Abra o Finora para ver.', icon: 'icons/icone-192.png', badge: 'icons/icone-192.png', tag: 'finora-limites' }));
+});
+self.addEventListener('notificationclick', e => {
+  e.notification.close();
+  e.waitUntil(self.clients.matchAll({ type: 'window' }).then(l => l.length ? l[0].focus() : self.clients.openWindow('./index.html')));
 });
