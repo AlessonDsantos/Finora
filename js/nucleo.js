@@ -420,7 +420,7 @@
     if (t.nome) return t.nome;
     const pix = /^transfer[eê]ncia (enviada|recebida)(?: pelo pix)?\s*-\s*([^-•]+)/i.exec(t.desc) || /^pix (enviado|recebido)(?: para| de)?\s*[-:]?\s+([^\d•-]{4,})/i.exec(t.desc);
     if (pix) return (/^env/i.test(pix[1]) ? 'Pix para ' : 'Pix de ') + titulo(pix[2].trim());
-    return t.desc.replace(/\s*[-–]?\s*\(?\bparc(ela)?\b\.?\s*\d{1,2}\s*(\/|de)\s*\d{1,2}\)?/ig, '').replace(/\s+\d{1,2}\/\d{1,2}\s*$/, '').trim() || t.desc;
+    return t.desc.replace(/\s*\*+\s*/g, ' ').replace(/\s*[-–]?\s*\(?\bparc(ela)?\b\.?\s*\d{1,2}\s*(\/|de)\s*\d{1,2}\)?/ig, '').replace(/\s+\d{1,2}\/\d{1,2}\s*$/, '').trim() || t.desc;
   }
 
   // ---------- Recorrentes ----------
