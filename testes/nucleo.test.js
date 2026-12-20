@@ -153,7 +153,7 @@ test('análise: não sugere cortar saúde nem doação, e transferência não co
 });
 test('Mercado: só supermercado; Livre, Pago e Bitcoin ficam fora mesmo com nome cortado', () => {
   const c = (d, b) => N.classificar(base({}), { desc: d, valor: -10, catBanco: b }, { id: 'c', tipo: 'cartao' });
-  for (const d of ['MERCADOLIVRE*LOJA', 'MERCADO LIVRE', 'MERCADOLIVR', 'MERCADOLI', 'MERCADO L', 'MERCADO*LIVRE', 'MP *MERCADOLIVRE']) assert.equal(c(d, 'Groceries'), 'online', d);
+  for (const d of ['MERCADOLIVRE*LOJA', 'MERCADO LIVRE', 'MERCADOLIVR', 'MERCADOLI', 'MERCADO L', 'MERCADO*LIVRE', 'MP *MERCADOLIVRE']) assert.equal(c(d, 'Groceries'), 'compras', d);
   for (const d of ['MERCADO PAGO', 'MERCADOPAG', 'MERCADO P', 'MERCPAGO', 'MERCADO BITCOIN', 'MERCADOPAGO*JOAO']) assert.notEqual(c(d, 'Groceries'), 'mercado', d);
   for (const d of ['SUPERMERCADO BOM', 'MERCADO LIMA', 'MERCADO PAO QUENTE', 'ATACADAO', 'ACOUGUE DO ZE', 'HORTIFRUTI X', 'MERCADOPAGO*SUPERMERCADO BOM', 'MERCADO DO JOSE']) assert.equal(c(d), 'mercado', d);
   assert.equal(c('MERCADOPAGO*PADARIA REAL'), 'restaurante');
@@ -189,10 +189,12 @@ test('nome da casa: inteiro, cortado ou abreviado; sobrenome diferente é outra 
   const t = tx('b', '2026-11-06', -540, 'PIX ENVIADO Maria Karen Gonzales Cana', ''); t.categoria = N.classificar(S, t, S.contas[0]); assert.equal(t.categoria, 'transferencia'); S.tx = [t];
   assert.equal(N.visao(S, 'p1').entre.get(t.id), 'p2'); assert.equal(N.resumo(S, '2026-11').saiu, 0);
 });
-test('compras em quatro, e o limite antigo vale para todas juntas', () => {
+test('compras voltam a ser uma só, com o que já estava salvo', () => {
   const c = (d, b) => N.classificar(base({}), { desc: d, valor: -10, catBanco: b }, { id: 'c', tipo: 'cartao' });
-  assert.deepEqual(['SHOPEE *X', 'RENNER', 'MAGAZINE LUIZA', 'LOJA DO ZE'].map(d => c(d)), ['online', 'roupas', 'casa', 'compras']); assert.deepEqual(['Online shopping', 'Clothing', 'Electronics', 'Shopping'].map(b => c('XYZ', b)), ['online', 'roupas', 'casa', 'compras']);
-  const S = base({ limites: { compras: 100 }, tx: ['online', 'roupas', 'casa', 'compras'].map(k => tx('b', '2026-12-02', -22, 'X', k)) }); assert.equal(N.limitesDoMes(S, '2026-12')[0].gasto, 88); assert.equal(N.limitesDoMes(S, '2026-12')[0].nivel, 80);
+  for (const d of ['SHOPEE *X', 'RENNER', 'MAGAZINE LUIZA', 'LOJA DO ZE', 'BARBEARIA TOP']) assert.equal(c(d), 'compras', d); assert.equal(c('PAPELARIA SOL'), 'educacao'); assert.equal(c('TIO JOAO TRANSPORTE ESCOLAR'), 'educacao');
+  const S = base({ tx: [tx('b', '2026-12-02', -22, 'X', 'online', { catManual: true }), tx('b', '2026-12-02', -5, 'Y', 'mercado')], regras: [{ chave: 'X', categoria: 'roupas' }], limites: { online: 100, casa: 50 } });
+  assert.equal(N.juntarCompras(S).length, 1); assert.equal(S.tx[0].categoria, 'compras'); assert.equal(S.regras[0].categoria, 'compras'); assert.deepEqual(S.limites, { compras: 150 });
+  for (const k of N.CATEGORIAS) assert.ok(N.ENTRA[k.id], 'falta explicar ' + k.id);
 });
 test('assinaturas cobradas entram e saem sozinhas, sem repetir', () => {
   const S = base({ tx: [tx('b', '2026-11-08', -20, 'DL SPOTIFY P4A51', 'assinaturas'), tx('b', '2026-12-08', -23.9, 'DL SPOTIFY P4A51', 'assinaturas'), tx('b', '2026-12-06', -6.5, 'EBN CAPCUT', 'assinaturas')], recorrentes: [], naoRecorrentes: ['EBN CAPCUT'] });

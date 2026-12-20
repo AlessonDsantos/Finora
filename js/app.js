@@ -29,7 +29,7 @@
   Object.assign(IC, {
     moradia: '<path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/>', contas: '<path d="M13 3L5 14h6l-1 7 8-11h-6z"/>', emprestimo: '<path d="M3 9l9-5 9 5zM5 20h14M6 12v5M10 12v5M14 12v5M18 12v5"/>', seguros: '<path d="M12 3l8 3v6c0 5-3.500 8-8 9-4.500-1-8-4-8-9V6z"/>',
     assinaturas: '<rect x="3" y="5" width="18" height="14" rx="3"/><path d="M10 9l5 3-5 3z"/>', mercado: '<path d="M3 4h3l2 11h10l2-8H7"/><circle cx="9" cy="19" r="1.500"/><circle cx="17" cy="19" r="1.500"/>', delivery: '<path d="M6 8h12l1 13H5zM9 8a3 3 0 0 1 6 0M9 13a3 3 0 0 0 6 0"/>', restaurante: '<path d="M7 3v18M4 3v5a3 3 0 0 0 6 0V3M17 21V3c-3 1-4 5-4 9h4"/>',
-    online: '<rect x="3" y="5" width="18" height="12" rx="2"/><path d="M2 20h20M9 9h6M9 13h3"/>', roupas: '<path d="M9 4l-6 4 2 4 2-1v9h10v-9l2 1 2-4-6-4a3 3 0 0 1-6 0z"/>', casa: '<path d="M5 11V7a3 3 0 0 1 3-3h8a3 3 0 0 1 3 3v4M3 12a2 2 0 0 1 4 0v3h10v-3a2 2 0 0 1 4 0v6H3zM6 18v2M18 18v2"/>',
+   
     transporte: '<path d="M4 16v-4l2-6h12l2 6v4zM4 12h16M6 16v3M18 16v3"/>', compras: '<path d="M5 7h14l-1 14H6zM9 10V6a3 3 0 0 1 6 0v4"/>', saude: '<path d="M9 4h6v5h5v6h-5v5H9v-5H4V9h5z"/>', educacao: '<path d="M12 6c-2-2-5-2-8-2v14c3 0 6 0 8 2 2-2 5-2 8-2V4c-3 0-6 0-8 2zM12 6v14"/>',
     lazer: '<path d="M7 7h10a5 5 0 0 1 4 8c-1 3-3 3-5 1l-1-1H9l-1 1c-2 2-4 2-5-1a5 5 0 0 1 4-8zM8 10v3M6.500 11.500h3M16 11.500h.01"/>', pessoas: '<circle cx="12" cy="8" r="4"/><path d="M4 21c1-5 4-7 8-7s7 2 8 7"/>', doacoes: '<path d="M4 9h16v4H4zM6 13v8h12v-8M12 9v12M12 9C8 9 7 4 10 4c2 0 2 5 2 5s0-5 2-5c3 0 2 5-2 5"/>',
     saque: '<rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="12" cy="12" r="2.500"/>', tarifas: '<path d="M6 18L18 6"/><circle cx="7.500" cy="7.500" r="2.500"/><circle cx="16.500" cy="16.500" r="2.500"/>', outros: '<circle cx="12" cy="12" r="9"/><path d="M9.500 9.500a2.500 2.500 0 1 1 3.500 2.300c-.7.400-1 .900-1 1.700M12 17h.01"/>',
@@ -39,6 +39,8 @@
   // A marca: três barras que diminuem, como o dinheiro do mês, formando um F
   const MARCA = '<span class="marca"><svg class="simbolo" viewBox="0 0 32 32" aria-hidden="true"><rect x="3" y="3" width="26" height="7" rx="2" fill="#f3f8f5"/><rect x="3" y="12.500" width="17" height="7" rx="2" fill="#63cda6"/><rect x="3" y="22" width="8" height="7" rx="2" fill="#f0bc4e"/></svg>Finora</span>';
   const corCat = (c) => c.grupo === 'entrada' ? 'var(--bom)' : N.GRUPOS[c.grupo] ? `var(--${c.grupo})` : 'var(--borda)';
+  // O que entra na categoria: balão ao passar o mouse ou navegar pelo teclado; no celular, ao tocar nela
+  const entra = (id) => N.ENTRA[id] || '', dica = (id) => entra(id) ? `data-dica="${e(entra(id))}" aria-description="${e(entra(id))}"` : '';
   const chip = (t) => { const c = N.categoria(S, t.categoria); return `<span class="chip" style="--cor:${t.parcela && t.parcela.total > 1 ? 'var(--parcelas)' : corCat(c)}">${ic(IC[c.id] ? c.id : 'etiqueta')}</span>`; };
   const ic = (n) => `<svg viewBox="0 0 24 24" aria-hidden="true">${IC[n]}</svg>`;
 
@@ -134,7 +136,7 @@
   const falta = (x) => x.gasto > x.limite ? `Passou ${R(x.gasto - x.limite)}` : x.gasto === x.limite ? 'Chegou no limite' : `Restam ${R(x.limite - x.gasto)}`;
   function blocoLimites() {
     const l = N.limitesDoMes(S, ui.mes);
-    return `<section class="folha depois"><h2>Teto e limites do mês</h2>${l.length ? `<div class="barras">${l.map(x => `<button class="barra ${x.id === 'teto' ? 'teto' : ''}" ${x.id === 'teto' ? 'data-acao="ir" data-tela="gastos"' : `data-acao="ver-cat" data-cat="${e(x.id.slice(4))}"`}><b>${e(x.nome)}</b><span>${R(x.gasto)} de ${R(x.limite)}</span><span class="t"><i style="--larg:${Math.min(100, x.uso * 100)}%;--cor:${corNivel(x)}"></i></span><small class="${x.nivel === 100 ? 'ruim' : x.nivel ? 'aviso' : 'fraca'}">${Math.round(x.uso * 100)}% usado</small><small class="${x.nivel === 100 ? 'ruim' : x.nivel ? 'aviso' : 'fraca'}">${falta(x)}</small></button>`).join('')}</div>` : '<p class="fraca pequena">Defina um teto para o mês todo e limites para as categorias que mais pesam. O app avisa quando chegar perto.</p>'}<button class="texto" data-acao="limites">${l.length ? 'Mudar teto e limites' : 'Definir teto e limites'}</button></section>`;
+    return `<section class="folha depois"><h2>Teto e limites do mês</h2>${l.length ? `<div class="barras">${l.map(x => `<button class="barra ${x.id === 'teto' ? 'teto' : ''}" ${x.id === 'teto' ? 'data-acao="ir" data-tela="gastos"' : `${dica(x.id.slice(4))} data-acao="ver-cat" data-cat="${e(x.id.slice(4))}"`}><b>${e(x.nome)}</b><span>${R(x.gasto)} de ${R(x.limite)}</span><span class="t"><i style="--larg:${Math.min(100, x.uso * 100)}%;--cor:${corNivel(x)}"></i></span><small class="${x.nivel === 100 ? 'ruim' : x.nivel ? 'aviso' : 'fraca'}">${Math.round(x.uso * 100)}% usado</small><small class="${x.nivel === 100 ? 'ruim' : x.nivel ? 'aviso' : 'fraca'}">${falta(x)}</small></button>`).join('')}</div>` : '<p class="fraca pequena">Defina um teto para o mês todo e limites para as categorias que mais pesam. O app avisa quando chegar perto.</p>'}<button class="texto" data-acao="limites">${l.length ? 'Mudar teto e limites' : 'Definir teto e limites'}</button></section>`;
   }
   function blocoReserva() {
     const v = N.reserva(S, ui.mes);
@@ -194,7 +196,7 @@
     for (const t of l.slice(0, ui.limite)) {
       if (t.data !== d) { d = t.data; h += `</ul><h3 class="dia-t">${d === hoje ? 'Hoje' : new Date(d + 'T12:00').toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long', year: ui.busca ? 'numeric' : undefined })}</h3><ul class="lista">`; }
       const c = contaDe(t.conta), pp = N.papel(V, t, ixL), fora = !t.ignorar && ['neutro', 'entre', 'guardado'].includes(pp.tipo);
-      h += `<li><button class="item ic ${t.ignorar ? 'riscado' : fora ? 'fora' : ''}" data-acao="editar" data-id="${e(t.id)}">${chip(t)}<span class="ln"><span class="n">${e(N.titulo(N.nomeLimpo(t)))}</span><span class="v ${t.valor > 0 && !fora ? 'bom' : ''}">${fora ? '' : t.valor > 0 ? '+ ' : '− '}${R(Math.abs(t.valor))}</span></span><span class="ln"><small class="${t.categoria === 'outros' ? 'aviso' : ''}">${t.parcela ? `Parcela ${t.parcela.n}/${t.parcela.total}, ` : ''}${fora ? (pp.tipo === 'entre' ? (t.valor < 0 ? 'Para ' : 'De ') + e(nomeP(pp.com)) : e(N.categoria(S, t.categoria).nome)) + (t.valor < 0 ? ', não é gasto' : ', não é renda') : e(N.categoria(S, t.categoria).nome)}</small><small>${varias() && !V.pessoa ? avatar(N.donoDaConta(S, t.conta), 'mini') : ''}${e(contaCurta(c))}${t.pendente ? ', pendente' : ''}</small></span></button></li>`;
+      h += `<li><button class="item ic ${t.ignorar ? 'riscado' : fora ? 'fora' : ''}" data-acao="editar" data-id="${e(t.id)}">${chip(t)}<span class="ln"><span class="n">${e(N.titulo(N.nomeLimpo(t)))}</span><span class="v ${t.valor > 0 && !fora ? 'bom' : ''}">${fora ? '' : t.valor > 0 ? '+ ' : '− '}${R(Math.abs(t.valor))}</span></span><span class="ln"><small ${entra(t.categoria) ? `data-dica="${e(entra(t.categoria))}"` : ''} class="${t.categoria === 'outros' ? 'aviso' : ''}">${t.parcela ? `Parcela ${t.parcela.n}/${t.parcela.total}, ` : ''}${fora ? (pp.tipo === 'entre' ? (t.valor < 0 ? 'Para ' : 'De ') + e(nomeP(pp.com)) : e(N.categoria(S, t.categoria).nome)) + (t.valor < 0 ? ', não é gasto' : ', não é renda') : e(N.categoria(S, t.categoria).nome)}</small><small>${varias() && !V.pessoa ? avatar(N.donoDaConta(S, t.conta), 'mini') : ''}${e(contaCurta(c))}${t.pendente ? ', pendente' : ''}</small></span></button></li>`;
     }
     return h + '</ul>' + (l.length > ui.limite ? '<button class="bt" data-acao="mais-linhas" style="margin-top:1rem">Mostrar mais</button>' : '');
   }
@@ -203,8 +205,8 @@
     const usadas = N.categoriasDe(S).filter(c => V.tx.some(t => t.categoria === c.id));
     return topo(true) + `<div class="titulo"><h1>${V.pessoa ? e(nomeP(V.pessoa)) + ': ' : ''}${r.saiu > 0 ? `${R(r.saiu)} de gastos em ${N.nomeMes(ui.mes).split(' ')[0]}` : `Sem gastos em ${N.nomeMes(ui.mes).split(' ')[0]}`}</h1></div>
       <div class="duas"><section class="folha"><div class="filtros"><input type="search" id="busca" placeholder="Buscar em todos os meses" aria-label="Buscar lançamentos" value="${e(ui.busca)}"><select id="f-conta" aria-label="Filtrar por conta"><option value="">Todas as contas</option>${V.contas.map(c => `<option value="${e(c.id)}" ${ui.conta === c.id ? 'selected' : ''}>${e(c.nome)}</option>`).join('')}</select></div>
-      ${ui.cat ? `<div class="faixa pequena" style="margin:.5rem 0 0"><span>Mostrando: <b>${e(N.categoria(S, ui.cat).nome)}</b></span><button class="texto" data-acao="ver-cat" data-cat="">Ver tudo</button></div>` : ''}<div id="lista">${listaTx()}</div></section>
-      <section class="folha"><h2>Por categoria</h2><div class="barras">${cs.map(([c, v]) => `<button class="barra" data-acao="ver-cat" data-cat="${ui.cat === c ? '' : e(c)}" aria-pressed="${ui.cat === c}"><b>${e(N.categoria(S, c).nome)}</b><span>${R(v)}</span><span class="t"><i style="--larg:${v / mx * 100}%;--cor:${cor(N.GRUPOS[N.categoria(S, c).grupo] ? N.categoria(S, c).grupo : 'dia')}"></i></span></button>`).join('') || '<p class="fraca">Nada ainda.</p>'}</div>
+      ${ui.cat ? `<div class="faixa pequena" style="margin:.5rem 0 0"><span>Mostrando: <b>${e(N.categoria(S, ui.cat).nome)}</b>${entra(ui.cat) ? `<br><small class="fraca">${e(entra(ui.cat))}</small>` : ''}</span><button class="texto" data-acao="ver-cat" data-cat="">Ver tudo</button></div>` : ''}<div id="lista">${listaTx()}</div></section>
+      <section class="folha"><h2>Por categoria</h2><p class="fraca pequena so-toque">Toque em uma categoria para ver o que entra nela.</p><div class="barras">${cs.map(([c, v]) => `<button class="barra" ${dica(c)} data-acao="ver-cat" data-cat="${ui.cat === c ? '' : e(c)}" aria-pressed="${ui.cat === c}"><b>${e(N.categoria(S, c).nome)}</b><span>${R(v)}</span><span class="t"><i style="--larg:${v / mx * 100}%;--cor:${cor(N.GRUPOS[N.categoria(S, c).grupo] ? N.categoria(S, c).grupo : 'dia')}"></i></span></button>`).join('') || '<p class="fraca">Nada ainda.</p>'}</div>
       <label style="margin-top:1rem">Ver outra categoria<select id="f-cat"><option value="">Todas</option>${usadas.map(c => `<option value="${e(c.id)}" ${ui.cat === c.id ? 'selected' : ''}>${e(c.nome)}</option>`).join('')}</select></label></section></div>`;
   }
 
@@ -272,7 +274,7 @@
   function formTx(t) {
     const k = N.chave(t.desc), iguais = S.tx.filter(x => x.id !== t.id && N.chave(x.desc) === k).length;
     abrir(N.titulo(N.nomeLimpo(t)), `<p><b class="${t.valor > 0 ? 'bom' : ''}">${R(Math.abs(t.valor))}</b> em ${t.data.split('-').reverse().join('/')}, ${e((contaDe(t.conta) || {}).nome)}.<br><span class="fraca pequena" style="overflow-wrap:anywhere">No extrato: ${e(t.desc)}</span></p>
-      <form class="form" data-form="tx" data-id="${e(t.id)}"><label>Categoria<select name="categoria">${opCat(t.categoria)}</select></label>
+      <form class="form" data-form="tx" data-id="${e(t.id)}"><label>Categoria<select name="categoria">${opCat(t.categoria)}</select></label><p class="fraca pequena entra">${e(entra(t.categoria))}</p>
       ${k.length >= 3 ? `<label class="marca-ok"><input type="checkbox" name="todos" checked><span>Usar sempre para “${e(N.titulo(k))}”${iguais ? `, incluindo ${iguais} que já ${iguais > 1 ? 'estão' : 'está'} aqui` : ''}</span></label>` : ''}
       <label>Nome que você prefere ver<input name="nome" value="${e(t.nome || '')}" placeholder="${e(N.nomeLimpo(t))}" maxlength="80"></label>
       <label class="marca-ok"><input type="checkbox" name="ignorar" ${t.ignorar ? 'checked' : ''}><span>Não contar este lançamento</span></label>
@@ -296,7 +298,7 @@
     abrir(c.nome, `<form class="form" data-form="conta" data-id="${e(c.id)}"><label>Nome<input name="nome" required maxlength="40" value="${e(c.nome)}"></label>${campoPessoa(N.donoDaConta(S, c.id))}${c.tipo === 'cartao' ? `<div class="par"><label>Dia em que fecha<input type="number" name="fecha" min="1" max="31" value="${c.fecha || ''}"></label><label>Dia em que vence<input type="number" name="vence" min="1" max="31" value="${c.vence || ''}"></label></div>` : ''}<div class="linha-bt"><button class="bt forte">Salvar</button><button type="button" class="bt perigo" data-acao="apagar-conta" data-id="${e(c.id)}">Apagar conta e lançamentos</button></div></form>`);
   }
   function linhaLimite(c, v) {
-    const op = ['dia', 'fixas', 'assinaturas'].map(g => `<optgroup label="${N.GRUPOS[g]}">${N.categoriasDe(S).filter(x => x.grupo === g && x.id !== 'estorno').map(x => `<option value="${e(x.id)}" ${x.id === c ? 'selected' : ''}>${x.id === 'compras' ? 'Todas as compras' : e(x.nome)}</option>`).join('')}</optgroup>`).join('');
+    const op = ['dia', 'fixas', 'assinaturas'].map(g => `<optgroup label="${N.GRUPOS[g]}">${N.categoriasDe(S).filter(x => x.grupo === g && x.id !== 'estorno').map(x => `<option value="${e(x.id)}" ${x.id === c ? 'selected' : ''}>${e(x.nome)}</option>`).join('')}</optgroup>`).join('');
     return `<div class="lim"><label><span class="so-leitor">Categoria</span><select name="c"><option value="">Escolha a categoria</option>${op}</select></label><label><span class="so-leitor">Limite por mês</span><input name="v" inputmode="decimal" placeholder="Limite" value="${brl(+v || 0)}"></label><button type="button" class="icone" data-acao="tirar-limite" aria-label="Tirar este limite">${ic('x')}</button></div>`;
   }
   function formLimites() {
@@ -729,6 +731,16 @@
     async sair() { try { await desligarAparelho(); } catch (x) { console.warn(x.message); } if (loja) loja.parar(); firebase.auth().signOut(); }
   };
   document.addEventListener('click', (ev) => { const b = ev.target.closest('[data-acao]'); if (b && ACOES[b.dataset.acao]) ACOES[b.dataset.acao](b); });
+  const balao = document.createElement('div'); balao.id = 'balao'; balao.hidden = true; balao.setAttribute('aria-hidden', 'true'); document.body.append(balao);
+  function mostrarBalao(el) {
+    if (!el) { balao.hidden = true; return; }
+    balao.textContent = el.dataset.dica; balao.hidden = false;
+    const r = el.getBoundingClientRect(), w = balao.offsetWidth, h = balao.offsetHeight, cima = r.top > h + 16;
+    balao.style.left = Math.max(8, Math.min(r.left, innerWidth - w - 8)) + 'px'; balao.style.top = (cima ? r.top - h - 8 : r.bottom + 8) + 'px';
+  }
+  if (matchMedia('(hover: hover)').matches) document.addEventListener('mouseover', (ev) => mostrarBalao(ev.target.closest && ev.target.closest('[data-dica]')));
+  document.addEventListener('focusin', (ev) => mostrarBalao(ev.target.matches('[data-dica]:focus-visible') ? ev.target : null));
+  document.addEventListener('focusout', () => mostrarBalao(null)); document.addEventListener('click', () => mostrarBalao(null)); document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') mostrarBalao(null); }); addEventListener('scroll', () => mostrarBalao(null), true);
   document.addEventListener('submit', async (ev) => {
     const fm = ev.target.closest('form[data-form]'); if (!fm) return; ev.preventDefault(); if (fm.id === 'posso') return;
     const bt = $('button:not([type=button])', fm), naJanela = !!fm.closest('dialog'); bt.disabled = true;
@@ -744,6 +756,7 @@
   document.addEventListener('change', (ev) => {
     const a = ev.target;
     if (a.id === 'ver-senha') $('[name=senha]', a.form).type = a.checked ? 'text' : 'password';
+    else if (a.name === 'categoria' && $('.entra', a.form)) $('.entra', a.form).textContent = entra(a.value);
     else if (a.id === 'ck-semana') { S.config.semResumo = !a.checked; salvarGeral(); recado(a.checked ? 'Resumo aos domingos ligado.' : 'Resumo aos domingos desligado.'); }
     else if (a.id === 'f-conta') { ui.conta = a.value; $('#lista').innerHTML = listaTx(); }
     else if (a.id === 'f-pessoa') trocarPessoa(a.value);
@@ -894,8 +907,8 @@
     if (primeira && new URLSearchParams(location.search).has('novo')) formNovo();
     if (doServidor && !sincAuto && loja.tipo === 'nuvem') { sincAuto = true; if (S.conexoes.some(c => !c.ultima || Date.now() - Date.parse(c.ultima) > 6 * 36e5)) setTimeout(() => sincronizar(true)); else setTimeout(aoAbrir); }
     else if (primeira && loja.tipo === 'local') setTimeout(perguntarContas);
-    if (doServidor && loja.tipo !== 'exemplo' && S.config.regras !== 3) { // as categorias de Mercado e Compras mudaram: corrige o que já estava salvo, menos o que foi escolhido à mão
-      S.config.regras = 3; N.limparBaixas(S, hoje); const m = reclassificar(); salvarTx(m); salvarGeral(); if (!$('#janela').open) desenhar();
+    if (doServidor && loja.tipo !== 'exemplo' && S.config.regras !== 4) { // as regras de Mercado e Compras mudaram: corrige o que já estava salvo, menos o que foi escolhido à mão
+      S.config.regras = 4; N.limparBaixas(S, hoje); const m = [...new Set(N.juntarCompras(S).concat(reclassificar()))]; salvarTx(m); salvarGeral(); if (!$('#janela').open) desenhar();
     }
   }
   // ---------- Login ----------

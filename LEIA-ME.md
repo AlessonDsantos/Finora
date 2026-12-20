@@ -73,7 +73,7 @@ Quem administra o Firebase consegue ver os lançamentos de todos os usuários pe
 
 - "Posso comprar?" usa a renda, as contas, parcelas e assinaturas já conhecidas e a média do dia a dia de até 3 meses completos. Mostra a sobra mês a mês, o melhor mês nos próximos 12 e quando daria para pagar à vista.
 - O resumo sai aos domingos por notificação, sem valores; os números aparecem ao abrir. Dá para desligar em Ajustes.
-- Compras tem quatro categorias (online, roupas e beleza, casa e eletrônicos, outras). O limite "Todas as compras" soma as quatro.
+- O que entra em cada categoria está em `ENTRA`, em `js/nucleo.js`. Aparece em um balão ao passar o mouse e, no celular, ao tocar na categoria.
 - Assinaturas cobradas entram sozinhas em Compromissos e saem depois de 70 dias sem cobrança. "Não é assinatura" impede que voltem.
 - Pix para alguém da casa é reconhecido pelo nome inteiro, cortado no fim ou com o meio abreviado.
 

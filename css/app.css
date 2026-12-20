@@ -236,3 +236,6 @@ body:not(.sem-menu) #instalar { bottom: calc(4.75rem + env(safe-area-inset-botto
 #posso-res { margin-top: 1.1rem; display: grid; gap: .7rem; } #posso-res h3 { margin: .5rem 0 -.3rem; } .veredito { border-left: 4px solid currentColor; padding: .2rem 0 .2rem .9rem; } .veredito b { font-size: 1.2rem; } .veredito p { color: var(--tinta); }
 .sobras { list-style: none; padding: 0; margin: 0; display: grid; gap: .5rem; } .sobras li { display: grid; grid-template-columns: 4.2rem minmax(0, 1fr) auto; gap: .7rem; align-items: center; } .sobras .t { height: .5rem; border-radius: 1rem; background: var(--trilho); overflow: hidden; } .sobras i { display: block; height: 100%; width: var(--larg); background: var(--bom); border-radius: inherit; } .sobras i.neg { background: var(--ruim); } .sobras b { font-size: .95rem; white-space: nowrap; }
 .conta .texto { text-align: left; } 
+
+#balao { position: fixed; z-index: 60; max-width: min(20rem, calc(100vw - 16px)); padding: .65rem .85rem; border-radius: .6rem; background: var(--tinta); color: var(--papel); font-size: .92rem; line-height: 1.4; pointer-events: none; } #balao[hidden] { display: none; }
+.form .entra { margin-top: -.6rem; } .entra:empty { display: none; } @media (hover: hover) { .so-toque { display: none; } }

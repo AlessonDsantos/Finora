@@ -18,10 +18,7 @@
     { id: 'delivery', nome: 'Delivery', grupo: 'dia' },
     { id: 'restaurante', nome: 'Restaurantes e lanches', grupo: 'dia' },
     { id: 'transporte', nome: 'Transporte e combustível', grupo: 'dia' },
-    { id: 'online', nome: 'Compras online', grupo: 'dia' },
-    { id: 'roupas', nome: 'Roupas e beleza', grupo: 'dia' },
-    { id: 'casa', nome: 'Casa e eletrônicos', grupo: 'dia' },
-    { id: 'compras', nome: 'Outras compras', grupo: 'dia' },
+    { id: 'compras', nome: 'Compras', grupo: 'dia' },
     { id: 'saude', nome: 'Saúde e farmácia', grupo: 'dia' },
     { id: 'educacao', nome: 'Educação', grupo: 'dia' },
     { id: 'lazer', nome: 'Lazer e jogos', grupo: 'dia' },
@@ -39,6 +36,33 @@
   ];
   const GRUPOS = {
     fixas: 'Contas fixas', parcelas: 'Parcelas do cartão', assinaturas: 'Assinaturas', dia: 'Gastos do dia a dia'
+  };
+  // O que entra em cada categoria, em palavras de quem usa
+  const ENTRA = {
+    moradia: 'Aluguel, condomínio, IPTU e imobiliária.',
+    contas: 'Luz, água, gás, internet, telefone e celular.',
+    emprestimo: 'Empréstimos, financiamento de casa ou carro, consórcio, crediário e consignado.',
+    seguros: 'Seguro do carro, da casa ou de vida, IPVA, licenciamento, DARF e DAS.',
+    assinaturas: 'Netflix, Spotify, Amazon Prime, Google One, aplicativos e outros serviços cobrados todo mês.',
+    mercado: 'Supermercado, atacado, açougue, hortifrúti e mercearia. Mercado Livre e Mercado Pago não entram.',
+    delivery: 'iFood, Rappi, 99Food, Zé Delivery e outros pedidos para entregar.',
+    restaurante: 'Restaurante, lanchonete, padaria, café, pizzaria, bar e sorveteria.',
+    transporte: 'Uber, 99, gasolina, estacionamento, pedágio, metrô, ônibus e oficina.',
+    compras: 'Compras online (Mercado Livre, Amazon, Shopee), roupas e calçados, beleza e barbearia, móveis, eletrônicos e outras lojas.',
+    saude: 'Farmácia, consultas, exames, dentista, plano de saúde, psicólogo e ótica.',
+    educacao: 'Escola, faculdade, cursos, transporte escolar, material escolar, papelaria e livros.',
+    lazer: 'Cinema, shows, jogos, parques, viagens, hotéis e passagens.',
+    pessoas: 'Pix e transferências para pessoas de fora da casa. Abra e escolha a categoria certa se souber no que foi.',
+    doacoes: 'Dízimo, ofertas, doações e presentes.',
+    saque: 'Dinheiro retirado no caixa. O app não sabe no que ele foi gasto.',
+    tarifas: 'Juros, IOF, multas, anuidade e tarifas do banco.',
+    outros: 'O que o app não reconheceu. Abra e escolha a categoria.',
+    salario: 'Salário, aposentadoria e outros pagamentos do seu trabalho.',
+    entradas: 'Pix recebidos, vendas e qualquer outro dinheiro que entrou.',
+    estorno: 'Compras canceladas e valores devolvidos. Diminuem os gastos.',
+    fatura: 'Pagamento da fatura do cartão. Não é gasto, porque as compras já foram contadas.',
+    transferencia: 'Dinheiro entre as suas contas ou para alguém da casa. Não é gasto.',
+    guardado: 'Poupança, caixinhas, investimentos e resgates. Não é gasto.'
   };
   const categoriasDe = (S) => CATEGORIAS.concat((S && S.categorias) || []);
   const categoria = (S, id) => categoriasDe(S).find(c => c.id === id) || CATEGORIAS.find(c => c.id === 'outros');
@@ -132,13 +156,10 @@
     ['moradia', /ALUGUEL|CONDOMINIO|IMOBILIARIA|QUINTO ?ANDAR|IPTU/],
     ['emprestimo', /EMPRESTIMO|FINANCIAMENTO|CONSORCIO|CREDIARIO|PREST(ACAO)? (CASA|VEICULO)|CONSIGNADO/],
     ['seguros', /SEGURO|SEGURADORA|IPVA|LICENCIAMENTO|\bDARF\b|\bDAS\b|RECEITA FEDERAL|PORTO ?SEG/],
-    ['educacao', /ESCOLA|FACULDADE|UNIVERS|CURSO|UDEMY|ALURA|LIVRARIA|HOTMART|COLEGIO/],
+    ['educacao', /ESCOLA|PAPELARIA|KALUNGA|FACULDADE|UNIVERS|CURSO|UDEMY|ALURA|LIVRARIA|HOTMART|COLEGIO/],
     ['restaurante', /RESTAUR|LANCH|BURGER|MC ?DONALD|MCDONALD|ARCOS DOURADOS|BOB ?S\b|PIZZ|PADARIA|PANIF|CAFE|CAFETERIA|SUSHI|CHURRASC|BAR\b|SORVET|ACAI|SUBWAY|HABIB|CONFEITARIA|DOCERIA|ESFIHA|PASTEL/],
     ['lazer', /CINEMA|CINEMARK|INGRESSO|STEAM|PLAYSTATION|NINTENDO|CIPSOFT|TIBIA|EPIC GAMES|RIOT|SHOW\b|TEATRO|PARQUE|HOTEL|AIRBNB|BOOKING|DECOLAR|LATAM|GOL LINHAS|AZUL LINHAS/],
-    ['online', /AMAZON|MERCADO ?LIVRE|MERCADOLIVRE|SHOPEE|SHEIN|ALIEXPRESS|\bTEMU\b/],
-    ['roupas', /RENNER|RIACHUELO|\bC ?& ?A\b|\bZARA\b|CENTAURO|NETSHOES|MARISA|HERING|PERNAMBUCANAS|CALCADO|SAPATARIA|BOTICARIO|SEPHORA|COSMETIC|BARBEARIA|BARBER|CABELEIREIR|SALAO DE BELEZA|MANICURE/],
-    ['casa', /MAGALU|MAGAZINE|CASAS BAHIA|KABUM|LEROY|HAVAN|PONTO FRIO|FAST ?SHOP|TELHANORTE|CAMICADO|TOK ?& ?STOK|\bMOVEIS\b|ELETRO/],
-    ['compras', /AMERICANAS|DAISO|LOJA/],
+    ['compras', /AMAZON|MERCADO ?LIVRE|MERCADOLIVRE|SHOPEE|SHEIN|ALIEXPRESS|\bTEMU\b|MAGALU|MAGAZINE|CASAS BAHIA|AMERICANAS|RENNER|RIACHUELO|\bC ?& ?A\b|\bZARA\b|CENTAURO|NETSHOES|MARISA|HERING|PERNAMBUCANAS|CALCADO|SAPATARIA|BOTICARIO|SEPHORA|COSMETIC|BARBEARIA|BARBER|CABELEIREIR|SALAO DE BELEZA|MANICURE|KABUM|LEROY|HAVAN|PONTO FRIO|FAST ?SHOP|TELHANORTE|CAMICADO|TOK ?& ?STOK|\bMOVEIS\b|ELETRO|DAISO|LOJA/],
     ['doacoes', /DIZIMO|DOACAO|IGREJA|OFERTA/],
     ['saque', /SAQUE/]
   ];
@@ -150,7 +171,7 @@
     [/rent|housing/i, 'moradia'], [/electricity|water|utilities|telecom|internet|mobile/i, 'contas'],
     [/loan|financing/i, 'emprestimo'], [/insurance|tax(es)?$/i, 'seguros'], [/education|school|university|bookstore/i, 'educacao'],
     [/interest|bank fees|account fees|credit card fees/i, 'tarifas'], [/donation/i, 'doacoes'], [/cash|atm/i, 'saque'],
-    [/online/i, 'online'], [/clothing/i, 'roupas'], [/electronics|houseware/i, 'casa'], [/shopping/i, 'compras'], [/leisure|travel|hotel|gaming|ticket|entertainment/i, 'lazer']
+    [/shopping|clothing|electronics|houseware|online/i, 'compras'], [/leisure|travel|hotel|gaming|ticket|entertainment/i, 'lazer']
   ];
 
   // Mercado Livre, Mercado Pago e Mercado Bitcoin não são supermercado, nem quando o banco corta o nome
@@ -190,7 +211,7 @@
     }
     const semPago = k.replace(PAGO, ' '), naoFeira = LIVRE.test(k) || (semPago !== k && !/MERCAD|SUPERM|ATACAD|ACOUGUE|HORTIFRUTI/.test(semPago));
     for (const [id, re] of PALAVRAS) {
-      if (id === 'mercado' ? naoFeira || !re.test(semPago) : !(re.test(k) || (id === 'online' && LIVRE.test(k)))) continue;
+      if (id === 'mercado' ? naoFeira || !re.test(semPago) : !(re.test(k) || (id === 'compras' && LIVRE.test(k)))) continue;
       if (tx.valor > 0 && !['fatura', 'guardado', 'estorno'].includes(id)) continue;
       if (id === 'fatura' && /PAGAMENTO RECEBIDO|INCLUSAO|ANTECIPADO/.test(k) && !cartao) continue;
       if (id === 'fatura' && cartao && tx.valor < 0) continue;
@@ -505,7 +526,7 @@
 
   // ---------- Recorrentes ----------
   // Compra repetida nestas categorias é hábito, não conta fixa
-  const HABITO = ['mercado', 'delivery', 'restaurante', 'transporte', 'compras', 'online', 'roupas', 'casa', 'saque', 'tarifas', 'estorno'];
+  const HABITO = ['mercado', 'delivery', 'restaurante', 'transporte', 'compras', 'saque', 'tarifas', 'estorno'];
   function sugerirRecorrentes(S, hoje) {
     const ix = indice(S), mapa = new Map(), mesHoje = hoje.slice(0, 7);
     for (const t of S.tx) {
@@ -571,13 +592,18 @@
 
   // ---------- Limites, teto e reserva ----------
   const PERTO = 0.8; // avisa a partir de 80%
-  const COMPRAS = ['online', 'roupas', 'casa', 'compras']; // o limite de "Compras" vale para as quatro juntas
+  function juntarCompras(S) { // a versão 1.11 separou Compras em quatro; aqui tudo volta para uma só
+    const eram = ['online', 'roupas', 'casa'], muda = (x) => x && eram.includes(x.categoria) && !!(x.categoria = 'compras');
+    const l = S.tx.filter(muda); [S.regras, S.recorrentes, S.compromissos].forEach(a => (a || []).forEach(muda));
+    const lm = S.limites || {}, v = eram.reduce((a, k) => { const x = +lm[k] || 0; delete lm[k]; return a + x; }, 0); if (v && !lm.compras) lm.compras = arred(v);
+    return l;
+  }
   function limitesDoMes(S, mes) {
     const r = resumo(S, mes), teto = +(S.config && S.config.teto) || 0, l = [];
     const item = (id, nome, gasto, limite) => l.push({ id, nome, gasto: arred(Math.max(0, gasto)), limite, uso: Math.max(0, gasto) / limite, nivel: gasto >= limite ? 100 : gasto >= limite * PERTO ? 80 : 0 });
     if (teto > 0) item('teto', 'Teto geral', r.saiu, teto);
-    const cats = Object.entries(S.limites || {}).filter(x => +x[1] > 0).map(([c, v]) => [c, +v, c === 'compras' ? soma(COMPRAS, k => r.categorias[k] || 0) : r.categorias[c] || 0]).sort((a, b) => b[2] / b[1] - a[2] / a[1]);
-    for (const [c, v, g] of cats) item('cat:' + c, c === 'compras' ? 'Todas as compras' : categoria(S, c).nome, g, v);
+    const cats = Object.entries(S.limites || {}).filter(x => +x[1] > 0).map(([c, v]) => [c, +v, r.categorias[c] || 0]).sort((a, b) => b[2] / b[1] - a[2] / a[1]);
+    for (const [c, v, g] of cats) item('cat:' + c, categoria(S, c).nome, g, v);
     return l;
   }
   // Só o que subiu de nível desde o último aviso. "vistos" = { mes, niveis: { id: 80 | 100 } }
@@ -776,7 +802,7 @@
         const p = papel(S, t, ix); if (p.tipo !== 'gasto') continue;
         if ((ix.ct.get(t.conta) || {}).tipo === 'cartao' && p.grupo !== 'parcelas') o.cartao -= t.valor;
         if (p.grupo !== 'dia' || p.semDetalhe) continue;
-        const id = COMPRAS.includes(t.categoria) ? 'compras' : t.categoria, c = o.cat[id] || (o.cat[id] = { valor: 0, vezes: 0, de: {} }); c.valor -= t.valor; c.de[t.categoria] = (c.de[t.categoria] || 0) - t.valor; if (t.valor < 0) c.vezes++;
+        const c = o.cat[t.categoria] || (o.cat[t.categoria] = { valor: 0, vezes: 0 }); c.valor -= t.valor; if (t.valor < 0) c.vezes++;
       }
       return o;
     };
@@ -794,8 +820,7 @@
       if (!economia && sobe < 30) continue;
       const comp = !y ? '' : Math.abs(sobe) < 10 ? `, quase o mesmo que em ${nomeAnt} até o dia ${dia}` : `, ${R0(Math.abs(sobe))} a ${sobe > 0 ? 'mais' : 'menos'} que em ${nomeAnt} até o dia ${dia}`;
       const txt = `Já foram ${R0(x.valor)}${k.um ? ` em ${x.vezes} ${x.vezes > 1 ? k.vs : k.um}` : ''}${comp}.${resto >= 10 ? ` ${z ? `Se o fim do mês for como o de ${nomeAnt}` : 'No ritmo de agora'}, fecha em ${R0(fecha)}.` : ''}${acao}`;
-      const gasto = id === 'compras' ? soma(COMPRAS, c => a.r.categorias[c] || 0) : a.r.categorias[id] || 0;
-      dicas.push({ id, cat: Object.entries(x.de).sort((p, q) => q[1] - p[1])[0][0], nome: id === 'compras' ? 'Compras' : ix.cats.get(id).nome, economia, sobe, txt, como: k.como, limite: economia ? Math.ceil((gasto + resto - economia) / 10) * 10 : 0 });
+      dicas.push({ id, cat: id, nome: ix.cats.get(id).nome, economia, sobe, txt, como: k.como, limite: economia ? Math.ceil(((a.r.categorias[id] || 0) + resto - economia) / 10) * 10 : 0 });
     }
     dicas.sort((p, q) => q.economia - p.economia || q.sobe - p.sobe);
     const total = soma(dicas, d => d.economia), renda = Math.max(a.r.entrou, rendaPrevista(S, mes)), parc = a.r.grupos.parcelas;
@@ -845,6 +870,6 @@
   return {
     composicao, limitesDoMes, alertasNovos, reserva, informarReserva, primeiroNome, donoDaConta, visao, CATEGORIAS, GRUPOS, categoriasDe, categoria, arred, soma, somaMes, difMes, diasNoMes, novoId, chave, numero, data, ehData, semAcento, lerParcela, classificar,
     marcarTransferencias, mesDaFatura, textoDe, lerOFX, lerCSV, faturaInvertida, prepararImportacao, conciliar, indice, mesDe, papel, recorrenteDe, resumo,
-    parcelamentos, parcelasNoMes, nomeLimpo, titulo, sugerirRecorrentes, aumentos, rendaPrevista, diaADia, simularCompra, resumoSemana, acharAssinaturas, casaNome, COMPRAS, aVencer, agenda, perguntas, novasPerguntas, registrarPagamento, limparBaixas, soManual, somaDias, podeGastar, futuro, diagnostico, analise, nomeMes, aplicarPluggy
+    parcelamentos, parcelasNoMes, nomeLimpo, titulo, sugerirRecorrentes, aumentos, rendaPrevista, diaADia, simularCompra, resumoSemana, acharAssinaturas, casaNome, juntarCompras, ENTRA, aVencer, agenda, perguntas, novasPerguntas, registrarPagamento, limparBaixas, soManual, somaDias, podeGastar, futuro, diagnostico, analise, nomeMes, aplicarPluggy
   };
 });
