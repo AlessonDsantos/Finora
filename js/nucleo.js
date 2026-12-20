@@ -632,7 +632,7 @@
   }
 
   const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
-  // ---------- Análise dos últimos meses ----------
+  // ---------- Análise: onde dá para economizar ----------
   // Só categorias em que cortar é uma escolha. Saúde, educação, doações e Pix para pessoas nunca viram sugestão de corte.
   const CORTES = {
     delivery: { parte: 0.3, um: 'pedido', vs: 'pedidos', como: ['Escolha antes os dias de pedir na semana e deixe comida pronta para os outros.', 'Retire no balcão quando der, para não pagar a entrega.', 'Tire o cartão salvo do aplicativo. Ter que digitar ajuda a evitar o pedido por impulso.'] },
@@ -643,7 +643,7 @@
     mercado: { parte: 0.1, como: ['Vá com uma lista e o valor máximo já definido.', 'Troque várias idas pequenas por uma compra maior na semana.', 'Teste a marca mais barata em dois ou três itens que você sempre compra.'] }
   };
   // Mês atual: o que já saiu, comparado com o mês passado até o mesmo dia. O resto do mês é estimado pelo fim do mês passado.
-  function analiseAtual(S, hoje, fmt) {
+  function analise(S, hoje, fmt) {
     const R = fmt || (v => 'R$ ' + v.toFixed(2)), R0 = (v) => R(Math.round(v)).replace(/[,.]00$/, ''), ix = indice(S), mes = hoje.slice(0, 7), dia = +hoje.slice(8), ant = somaMes(mes, -1), dm = diasNoMes(mes);
     const primeiro = S.tx.reduce((m, t) => t.data < m ? t.data : m, '9999'), temAnt = primeiro <= ant + '-07' && S.tx.some(t => t.data.slice(0, 7) === ant);
     const juntar = (m, ate) => {
@@ -679,60 +679,19 @@
       const d = b ? a.cartao - b.cartao : 0;
       dicas.push({ id: 'cartao', nome: 'Cartão de crédito', economia: 0, txt: `O cartão já levou ${Math.round((a.cartao + parc) / renda * 100)}% da renda do mês: ${R0(a.cartao)} em compras à vista e ${R0(parc)} em parcelas.${Math.abs(d) >= 30 ? ` À vista, são ${R0(Math.abs(d))} a ${d > 0 ? 'mais' : 'menos'} que em ${nomeAnt} até o dia ${dia}.` : ''}`, como: ['Para o que falta do mês, prefira débito ou Pix: o dinheiro sai na hora e fica mais fácil perceber.', 'Evite parcela nova agora. Ela já começa ocupando a renda do mês que vem.'] });
     }
+    const assin = new Map(); // as deste mês e as do mês passado, porque algumas ainda vão ser cobradas
+    for (const r of [cheio, a]) if (r) for (const t of r.r.lancamentos) {
+      const p = papel(S, t, ix); if (p.tipo !== 'gasto' || p.grupo !== 'assinaturas' || t.valor >= 0) continue;
+      assin.set(p.rec ? 'r' + p.rec.id : chave(t.desc) || t.id, { nome: p.rec ? p.rec.nome : titulo(nomeLimpo(t)), valor: -t.valor });
+    }
+    const la = [...assin.values()].sort((p, q) => q.valor - p.valor);
+    if (la.length >= 2) dicas.push({ id: 'assinaturas', nome: 'Assinaturas', economia: 0, txt: `São ${la.length}, somando ${R(soma(la, x => x.valor))} por mês: ${la.slice(0, 6).map(x => `${x.nome} (${R(x.valor)})`).join(', ')}${la.length > 6 ? ` e mais ${la.length - 6}` : ''}.`, como: ['Cancele a que ninguém usou neste mês. Dá para assinar de novo quando fizer falta.', `A mais cara, ${la[0].nome}, custa ${R0(la[0].valor * 12)} por ano.`] });
+    const pix = a.r.categorias.pessoas || 0;
+    if (pix >= 50 && pix >= a.r.saiu * 0.1) dicas.push({ id: 'pessoas', cat: 'pessoas', nome: 'Pix para pessoas', economia: 0, txt: `São ${R0(pix)} neste mês sem dizer no que foram gastos. Pode haver mercado ou serviço escondido aqui.`, como: ['Abra os maiores e escolha a categoria certa. O app aprende e repete nos próximos.'] });
     const juros = a.r.categorias.tarifas || 0;
     if (juros >= 5) dicas.push({ id: 'tarifas', cat: 'tarifas', nome: 'Juros e tarifas', economia: 0, txt: `Já foram ${R0(juros)} neste mês. Esse dinheiro já saiu, mas dá para evitar no próximo.`, como: ['Veja nos lançamentos o que foi cobrado: fatura em atraso, cheque especial ou tarifa da conta.', 'Pague a fatura inteira e na data.'] });
-    return { atual: true, meses: a.r.lancamentos.length ? [mes] : [], ant: temAnt ? ant : '', dia, entrou: a.r.entrou, saiu: a.r.saiu, saiuAnt: b ? b.r.saiu : 0, total, dicas, semCategoria: a.r.saiu > 0 ? ((a.r.categorias.outros || 0) + a.r.semDetalhe) / a.r.saiu : 0 };
+    return { vazio: !a.r.lancamentos.length, mes, ant: temAnt ? ant : '', dia, entrou: a.r.entrou, saiu: a.r.saiu, saiuAnt: b ? b.r.saiu : 0, total, dicas, semCategoria: a.r.saiu > 0 ? ((a.r.categorias.outros || 0) + a.r.semDetalhe) / a.r.saiu : 0 };
   }
-  function analise(S, hoje, fmt, n) {
-    if (n === 'atual') return analiseAtual(S, hoje, fmt);
-    const R = fmt || (v => 'R$ ' + v.toFixed(2)), R0 = (v) => R(v).replace(/[,.]00$/, ''), ix = indice(S), mh = hoje.slice(0, 7);
-    const primeiro = S.tx.reduce((m, t) => t.data < m ? t.data : m, '9999');
-    const meses = []; for (let i = n || 3; i >= 1; i--) { const m = somaMes(mh, -i); if (primeiro <= m + '-07' && S.tx.some(t => t.data.slice(0, 7) === m)) meses.push(m); } // mês que começou pela metade fica fora
-    if (!meses.length) return { meses, dicas: [] };
-    const q = meses.length, rs = meses.map(m => resumo(S, m)), med = (f) => soma(rs, f) / q;
-    const cat = {}, cartao = { valor: 0, vezes: 0 }, assin = new Map();
-    for (const r of rs) for (const t of r.lancamentos) {
-      const p = papel(S, t, ix); if (p.tipo !== 'gasto') continue;
-      if ((ix.ct.get(t.conta) || {}).tipo === 'cartao' && p.grupo !== 'parcelas') { cartao.valor -= t.valor; if (t.valor < 0) cartao.vezes++; }
-      if (p.grupo === 'assinaturas' && t.valor < 0) { const k = p.rec ? 'r' + p.rec.id : chave(t.desc) || t.id, x = assin.get(k) || { nome: p.rec ? p.rec.nome : titulo(nomeLimpo(t)), data: '' }; if (t.data >= x.data) { x.data = t.data; x.valor = -t.valor; } assin.set(k, x); }
-      if (p.grupo !== 'dia' || p.semDetalhe) continue;
-      const c = cat[t.categoria] || (cat[t.categoria] = { valor: 0, vezes: 0, lojas: new Map() });
-      c.valor -= t.valor; if (t.valor < 0) { c.vezes++; const k = titulo(nomeLimpo(t)); c.lojas.set(k, (c.lojas.get(k) || 0) - t.valor); }
-    }
-    const entrou = arred(med(r => r.entrou)), saiu = arred(med(r => r.saiu)), renda = entrou || rendaPrevista(S, mh), dicas = [];
-    for (const id in CORTES) {
-      const x = cat[id], k = CORTES[id]; if (!x) continue;
-      const media = x.valor / q, vezes = x.vezes / q, ticket = x.valor / (x.vezes || 1); if (media < 60) continue;
-      let economia, txt = `Você gasta em média ${R0(Math.round(media))} por mês`;
-      if (k.um && vezes >= 3) {
-        const menos = Math.max(1, Math.round(vezes * k.parte)), nv = Math.round(vezes); economia = menos * ticket;
-        txt += `, em ${nv} ${k.vs} de cerca de ${R0(Math.round(ticket))}. Com ${menos} ${menos > 1 ? k.vs : k.um} a menos, você economiza`;
-      } else { economia = media * k.parte; txt += `. Gastando ${Math.round(k.parte * 100)}% menos, você economiza`; }
-      economia = Math.floor(economia); if (economia < 15) continue;
-      txt += ` ${R0(economia)} por mês.`;
-      const loja = [...x.lojas].sort((a, b) => b[1] - a[1])[0];
-      if (loja && x.lojas.size > 1 && loja[1] / x.valor >= 0.4) txt += ` A maior parte foi em ${loja[0]}.`;
-      if (q > 1) { const v = rs.map(r => r.categorias[id] || 0), i = v.indexOf(Math.min(...v)), mt = soma(v) / q; if (v[i] > 0 && v[i] <= mt * 0.85) txt += ` Em ${MESES[meses[i].slice(5) - 1]} foram ${R0(Math.round(v[i]))}: você já conseguiu gastar menos.`; }
-      if (q >= 6) { const v = rs.map(r => r.categorias[id] || 0), novo3 = soma(v.slice(-3)) / 3, antes = soma(v.slice(0, -3)) / (q - 3), dif = novo3 - antes; if (Math.abs(dif) >= 30 && Math.abs(dif) >= antes * 0.2) txt += ` Nos últimos 3 meses ${dif > 0 ? 'subiu' : 'caiu'}: de ${R0(Math.round(antes))} para ${R0(Math.round(novo3))} por mês.`; }
-      dicas.push({ id, cat: id, nome: ix.cats.get(id).nome, economia, txt, como: k.como, limite: Math.max(10, Math.ceil((med(r => r.categorias[id] || 0) - economia) / 10) * 10) });
-    }
-    const juros = Math.floor(med(r => r.categorias.tarifas || 0));
-    if (juros >= 5) dicas.push({ id: 'tarifas', cat: 'tarifas', nome: 'Juros e tarifas', economia: juros, txt: `São ${R0(juros)} por mês que não compram nada. É o primeiro gasto a cortar.`, como: ['Pague a fatura inteira e na data. O rotativo do cartão é um dos créditos mais caros que existem.', 'Se a tarifa for de conta, peça ao banco o pacote de serviços essenciais, que é gratuito.', 'Evite usar o cheque especial: ele cobra juros por dia.'] });
-    dicas.sort((a, b) => b.economia - a.economia);
-    const parc = med(r => r.grupos.parcelas), mc = cartao.valor / q;
-    if (renda > 0 && mc + parc >= renda * 0.3) {
-      const prox = parcelamentos(S, hoje).find(g => !g.encerrado && g.fim > mh);
-      dicas.push({ id: 'cartao', nome: 'Cartão de crédito', economia: 0, txt: `O cartão leva ${Math.round((mc + parc) / renda * 100)}% do que entra: ${R0(Math.round(mc))} em compras à vista e ${R0(Math.round(parc))} em parcelas por mês.`,
-        como: [`Confira a soma do cartão uma vez por semana, em vez de esperar a fatura. Uma referência: ${R0(Math.round(mc * 0.85 / 4.3 / 5) * 5)} por semana em compras à vista.`, prox ? `Não faça parcela nova antes de ${titulo(prox.nome)} terminar, em ${nomeMes(prox.fim)}.` : 'Antes de parcelar, some a parcela nova às que já existem.', 'Para gastos do dia a dia, prefira débito ou Pix: o dinheiro sai na hora e fica mais fácil perceber.'] });
-    }
-    const la = [...assin.values()].sort((a, b) => b.valor - a.valor);
-    if (la.length >= 2) dicas.push({ id: 'assinaturas', nome: 'Assinaturas', economia: 0, txt: `São ${la.length}, somando ${R(soma(la, x => x.valor))} por mês: ${la.slice(0, 6).map(x => `${x.nome} (${R(x.valor)})`).join(', ')}${la.length > 6 ? ` e mais ${la.length - 6}` : ''}.`, como: ['Cancele a que ninguém usou neste mês. Dá para assinar de novo quando fizer falta.', `A mais cara, ${la[0].nome}, custa ${R0(arred(la[0].valor * 12))} por ano.`] });
-    const pix = med(r => r.categorias.pessoas || 0);
-    if (saiu > 0 && pix >= saiu * 0.1) dicas.push({ id: 'pessoas', cat: 'pessoas', nome: 'Pix para pessoas', economia: 0, txt: `São ${R0(Math.round(pix))} por mês sem dizer no que foram gastos. Pode haver mercado, serviço ou aluguel escondido aqui.`, como: ['Abra os maiores e escolha a categoria certa. O app aprende e repete nos próximos.'] });
-    const sem = med(r => (r.categorias.outros || 0) + r.semDetalhe), total = soma(dicas, d => d.economia), falta = arred(saiu - entrou);
-    return { meses, entrou, saiu, falta, total, dicas, semCategoria: saiu > 0 ? sem / saiu : 0 };
-  }
-
   const nomeMes = (m) => { const [a, x] = m.split('-'); return MESES[x - 1] + ' de ' + a; };
 
   // ---------- Open Finance ----------

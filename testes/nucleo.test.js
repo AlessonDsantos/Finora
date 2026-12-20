@@ -139,25 +139,15 @@ test('composição soma igual ao resumo', () => {
   for (const g of Object.keys(r.grupos)) assert.equal(N.soma(c[g], x => x.valor), r.grupos[g], g);
   assert.equal(c.entrou[0].valor, 4000); assert.deepEqual([c.dia[0].nome, c.dia[0].vezes], ['Delivery', 2]);
 });
-test('análise: só meses completos, economia pela quantidade e sem cortar o que não deve', () => {
-  const l = [tx('b', '2026-09-20', -999, 'IFOOD', 'delivery')];
-  for (const m of ['2026-10', '2026-11']) { l.push(tx('b', m + '-05', 2000, 'SALARIO', 'salario'), tx('b', m + '-06', -700, 'IGREJA', 'doacoes'), tx('b', m + '-07', -500, 'DROGARIA', 'saude'), tx('b', m + '-08', -6, 'TARIFA', 'tarifas'), tx('b', m + '-09', -1390, 'PIX PARA MIM', 'transferencia')); for (let i = 1; i <= 10; i++) l.push(tx('b', m + '-' + (10 + i), -40, 'IFOOD', 'delivery')); }
-  l.push(tx('b', '2026-12-02', -5000, 'IFOOD', 'delivery'));
-  const a = N.analise(base({ tx: l }), '2026-12-19');
-  assert.deepEqual(a.meses, ['2026-10', '2026-11']); assert.deepEqual(a.dicas.map(d => [d.id, d.economia]), [['delivery', 120], ['tarifas', 6]]);
-  assert.equal(a.dicas[0].limite, 280); assert.equal(a.total, 126); assert.equal(a.saiu, 1606);
-  assert.match(a.dicas[0].txt, /10 pedidos .* 3 pedidos a menos/);
-  assert.equal(N.analise(base({ tx: [] }), '2026-12-19').dicas.length, 0);
-});
 test('análise do mês atual: compara até o mesmo dia e estima o resto pelo mês passado', () => {
   const l = []; for (let i = 1; i <= 10; i++) l.push(tx('b', '2026-11-' + String(i * 3).padStart(2, '0'), -50, 'IFOOD', 'delivery')); // 6 até o dia 19, 4 depois
   for (let i = 1; i <= 8; i++) l.push(tx('b', '2026-12-' + String(i * 2).padStart(2, '0'), -50, 'IFOOD', 'delivery')); l.push(tx('b', '2026-11-01', -10, 'X', 'outros'));
-  const a = N.analise(base({ tx: l }), '2026-12-19', null, 'atual'), d = a.dicas[0];
+  const a = N.analise(base({ tx: l }), '2026-12-19'), d = a.dicas[0];
   assert.equal(a.ant, '2026-11'); assert.equal(a.saiu, 400); assert.equal(a.saiuAnt, 310); assert.equal(d.economia, 200); assert.equal(d.limite, 400);
   assert.match(d.txt, /400.00|400/); assert.match(d.txt, /100.* a mais que em novembro até o dia 19/); assert.match(d.txt, /fecha em R\$ 600/);
 });
-test('análise longa: só conta os meses que existem e mostra a tendência', () => {
-  const l = []; ['06', '07', '08', '09', '10', '11'].forEach((m, k) => { for (let i = 1; i <= 5; i++) l.push(tx('b', `2026-${m}-0${i}`, k < 3 ? -20 : -60, 'IFOOD', 'delivery')); });
-  const S = base({ tx: l }); assert.equal(N.analise(S, '2026-12-19', null, 12).meses.length, 6); assert.match(N.analise(S, '2026-12-19', null, 6).dicas[0].txt, /subiu: de R\$ 100 para R\$ 300/);
-  assert.equal(N.analise(S, '2026-12-19', null, 3).meses.length, 3);
+test('análise: não sugere cortar saúde nem doação, e transferência não conta', () => {
+  const l = ['2026-11', '2026-12'].flatMap(m => [tx('b', m + '-01', -700, 'IGREJA', 'doacoes'), tx('b', m + '-07', -500, 'DROGARIA', 'saude'), tx('b', m + '-09', -1390, 'PIX PARA MIM', 'transferencia'), tx('b', m + '-10', -30, 'NETFLIX', 'assinaturas'), tx('b', m + '-11', -20, 'SPOTIFY', 'assinaturas'), tx('b', m + '-12', -300, 'PIX ENVIADO JOSE', 'pessoas')]);
+  const a = N.analise(base({ tx: l }), '2026-12-19'); assert.equal(a.saiu, 1550); assert.equal(a.total, 0); assert.deepEqual(a.dicas.map(d => d.id), ['assinaturas', 'pessoas']);
+  assert.equal(N.analise(base({ tx: [] }), '2026-12-19').vazio, true);
 });
