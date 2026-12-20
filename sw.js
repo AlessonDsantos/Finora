@@ -1,5 +1,5 @@
 // Busca sempre a versão nova na internet; sem internet, usa a guardada.
-const CACHE = 'financas-21';
+const CACHE = 'financas-22';
 const BASE = ['./', 'index.html', 'css/app.css', 'fontes/display.woff2', 'fontes/texto.woff2', 'js/config.js', 'js/nucleo.js', 'js/pdf.js', 'js/dados.js', 'js/app.js', 'vendor/firebase-app-compat.js', 'vendor/firebase-auth-compat.js', 'vendor/firebase-firestore-compat.js', 'manifest.webmanifest', 'icons/icone-192.png'];
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(BASE)).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(l => Promise.all(l.filter(k => k.startsWith('financas-') && k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())));

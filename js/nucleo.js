@@ -657,7 +657,8 @@
       for (const rec of recs) if (!pagas.has(rec.id) && !(rec.desde > m)) por({ k: `r:${rec.id}:${m}`, mes: m, ref: rec, nome: rec.nome, valor: +rec.valor, data: vence(m, rec.dia || 1), tipo: rec.tipo }, rec.perguntar, rec.criado);
       for (const g of parcelasNoMes(grupos, m)) {
         if (g.meses.has(m) || (g.auto && m === ant)) continue;
-        const c = ct.get(g.conta), n = difMes(g.inicio, m) + 1, o = { mes: m, nome: `${g.nome} (${n}/${g.total})`, valor: g.valor, data: vence(m, g.dia || (c && c.vence)), tipo: 'parcelas' };
+        const c = ct.get(g.conta); if (g.auto && c && c.tipo === 'cartao' && +c.vence && vence(m, c.vence) < hoje) continue; // a fatura já venceu: se a parcela não veio, não é algo a pagar
+        const n = difMes(g.inicio, m) + 1, o = { mes: m, nome: `${g.nome} (${n}/${g.total})`, valor: g.valor, data: vence(m, g.dia || (c && c.vence)), tipo: 'parcelas' };
         if (g.auto) out.push({ ...o, quando: o.data, adiada: false, perguntar: false });
         else por({ ...o, k: `p:${g.id}:${m}`, ref: (S.parcelamentos || []).find(p => p.id === g.id), n }, g.perguntar, g.criado);
       }
@@ -735,6 +736,9 @@
   }
   // ---------- O que se repete, pelos últimos 3 meses ----------
   // Assinatura entra na primeira cobrança; conta fixa (luz, aluguel, empréstimo), com 2 meses; o resto, só com 3 meses de dia e valor parecidos.
+  const marca = (k) => { const m = STREAMINGS.exec(k); return m && !/^(CLUBE|ASSINATURA|MAX)$/.test(m[0]) ? m[0].trim() : ''; };
+  const mesmoNome = (a, b) => a === b || (a.length >= 4 && b.includes(a)) || (b.length >= 4 && a.includes(b)) || (!!marca(a) && marca(a) === marca(b));
+  const perto = (a, b) => Math.abs(a - b) <= Math.max(a, b) * 0.15;
   function acharContas(S, hoje) {
     const mes = hoje.slice(0, 7), ini = somaMes(mes, -3) + '-01', lim70 = somaDias(hoje, -70), ix = indice(S), nao = new Set((S.naoRecorrentes || []).map(n => chave(n))), mapa = new Map();
     const recs = S.recorrentes = S.recorrentes || []; let mudou = false;
@@ -743,10 +747,16 @@
       const cat = ix.cats.get(t.categoria) || ix.cats.get('outros'); if (cat.grupo === 'neutro' || cat.grupo === 'entrada' || HABITO.includes(cat.id)) continue;
       const k = chave(t.desc); if (k.length < 3 || nao.has(k)) continue;
       const r = recorrenteDe(S, t); if (r && !r.auto) continue;
-      const d = donoDaConta(S, t.conta) || '', g = d + '|' + k; (mapa.get(g) || mapa.set(g, { k, d, l: [] }).get(g)).l.push(t);
+      const d = donoDaConta(S, t.conta) || '', g = d + '|' + k; (mapa.get(g) || mapa.set(g, { k, d, l: [], ks: new Set([k]) }).get(g)).l.push(t);
+    }
+    // O banco às vezes muda o nome de um mês para o outro ("Spotify", depois "Dl Spotify P4a51"): mesmo valor e cobranças longe uma da outra são a mesma conta
+    const gs = [...mapa.entries()];
+    for (let i = 0; i < gs.length; i++) for (let j = i + 1; j < gs.length; j++) {
+      const a = gs[i][1], b = gs[j][1]; if (a.fora || b.fora || a.d !== b.d || !mesmoNome(a.k, b.k) || !a.l.every(x => b.l.every(y => difDias(x.data, y.data) >= 20)) || !perto(-a.l[a.l.length - 1].valor, -b.l[b.l.length - 1].valor)) continue;
+      a.l.push(...b.l); b.ks.forEach(k => a.ks.add(k)); a.k = a.k.includes(b.k) ? b.k : b.k.includes(a.k) ? a.k : marca(a.k); b.fora = true; mapa.delete(gs[j][0]);
     }
     const vivas = new Set(), porConta = (l) => new Set(l.map(t => t.data.slice(0, 7))).size;
-    for (const { k, d, l } of mapa.values()) {
+    for (const { k, d, l, ks } of mapa.values()) {
       l.sort((a, b) => a.data.localeCompare(b.data));
       const cat = ix.cats.get(l[l.length - 1].categoria) || {}, assin = cat.id === 'assinaturas', fixa = cat.grupo === 'fixas'; let grupos = [l], dividiu = false;
       if (!assin && l.length / porConta(l) > 1.25) { // mais de uma por mês: só separa pelo valor se for conta fixa
@@ -758,13 +768,15 @@
         const ult = q[q.length - 1], vs = q.slice(-3).map(t => -t.valor), med = soma(vs) / vs.length, dias = q.slice(-3).map(t => +t.data.slice(8)), alcance = Math.max(...dias) - Math.min(...dias), varia = Math.max(...vs.map(v => Math.abs(v - med))) / med;
         if (assin ? ult.data < somaDias(hoje, -45) : porConta(q) < (fixa ? 2 : 3) || difMes(ult.data.slice(0, 7), mes) > 1 || varia > (fixa ? 0.6 : 0.15) || Math.min(alcance, 30 - alcance) > (fixa ? 8 : 6)) continue;
         const media = !assin && varia > 0.02, ord = dias.slice().sort((a, b) => a - b);
-        const n = { valor: arred(media ? med : -ult.valor), dia: assin || alcance > 15 ? +ult.data.slice(8) : ord[ord.length >> 1], ult: ult.data, media, meses: porConta(q) };
-        let r = recs.find(x => x.auto && chave(x.chave) === k && (x.titular || '') === d && (!dividiu || Math.abs(x.valor - n.valor) <= n.valor * 0.05) && !vivas.has(x.id));
+        const n = { valor: arred(media ? med : -ult.valor), dia: assin || alcance > 15 ? +ult.data.slice(8) : ord[ord.length >> 1], ult: ult.data, media, meses: porConta(q), chave: k, nome: titulo(marca(k) || nomeLimpo(ult)) };
+        let r = recs.find(x => x.auto && (chave(x.chave) === k || ks.has(chave(x.chave))) && (x.titular || '') === d && (!dividiu || Math.abs(x.valor - n.valor) <= n.valor * 0.05) && !vivas.has(x.id));
         if (!r) { r = { id: novoId(), nome: titulo(nomeLimpo(ult)), tipo: assin ? 'assinaturas' : 'fixas', chave: k, auto: true, criado: hoje, perguntar: false, categoria: ult.categoria, ...(dividiu ? { porValor: true } : {}), ...(d ? { titular: d } : {}) }; recs.push(r); mudou = true; }
         vivas.add(r.id); for (const c in n) if (r[c] !== n[c]) { r[c] = n[c]; mudou = true; }
       }
     }
-    const antes = recs.length; S.recorrentes = recs.filter(r => !(r.auto && r.ult && r.ult < lim70));
+    // tira a repetida que já tinha sido criada, por outra automática ou por uma que a pessoa cadastrou
+    const antes = recs.length, dupla = (r) => r.auto && !vivas.has(r.id) && recs.some(x => x !== r && (x.titular || r.titular || '') === (r.titular || '') && (vivas.has(x.id) || !x.auto) && !x.porValor && mesmoNome(chave(x.chave || x.nome), chave(r.chave)) && perto(x.valor, r.valor));
+    S.recorrentes = recs.filter(r => !dupla(r) && !(r.auto && r.ult && r.ult < lim70));
     return mudou || S.recorrentes.length !== antes;
   }
   // "Foi este pagamento": liga a conta ao lançamento que já está no app e aprende o nome para os próximos meses

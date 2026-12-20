@@ -228,3 +228,16 @@ test('conta cadastrada com outro nome: some pelo valor ou ao apontar o pagamento
   const x = N.aVencer(S, H)[0]; assert.deepEqual(N.candidatos(S, x).map(y => y.id)[0], t.id); N.ligarPagamento(S, x, t); assert.equal(N.aVencer(S, H).length, 0);
   S.tx.push(tx('b', '2027-01-14', -104.9, 'FIBRANET TELECOM', 'contas')); assert.ok(!N.aVencer(S, '2027-01-20').some(y => y.nome === 'Internet'), 'aprendeu o nome');
 });
+test('nome que muda de um mês para o outro é a mesma assinatura, e a repetida antiga sai', () => {
+  const C = [{ id: 'b', tipo: 'cartao', fecha: 1, vence: 8 }], H = '2026-12-20', ac = (d, v, n) => tx('b', d, -v, n, 'assinaturas');
+  for (const [a, b] of [['SPOTIFY', 'DL *SPOTIFY P4A51'], ['DL *SPOTIFY P4A51', 'EBN*SPOTIFY AB'], ['Dl Spotify', 'Dl Spotify P4a51']]) {
+    const S = base({ contas: C, tx: [ac('2026-11-08', 23.9, a), ac('2026-12-08', 23.9, b)], recorrentes: [{ id: '1', auto: true, tipo: 'assinaturas', nome: 'A', chave: N.chave(a), valor: 23.9, dia: 8, ult: '2026-11-08' }, { id: '2', auto: true, tipo: 'assinaturas', nome: 'Dl Spotify P4a51', chave: N.chave(b), valor: 23.9, dia: 8, ult: '2026-12-08' }], naoRecorrentes: [] });
+    N.acharContas(S, H); assert.deepEqual(S.recorrentes.map(r => r.nome), ['Spotify'], a + ' / ' + b); assert.equal(N.aVencer(S, H).length, 0); assert.equal(N.acharContas(S, H), false);
+  }
+  const G = base({ contas: C, tx: [ac('2026-11-25', 9.99, 'GOOGLE GOOGLE ONE'), ac('2026-12-02', 9.99, 'PAYPAL GOOGLE GOOGLE')], recorrentes: [], naoRecorrentes: [] }); N.acharContas(G, H); assert.equal(G.recorrentes.length, 2, 'cobranças próximas são contas diferentes');
+  const M = base({ contas: C, tx: [ac('2026-11-08', 23.9, 'SPOTIFY'), ac('2026-12-08', 23.9, 'SPOTIFY')], recorrentes: [{ id: 'm', tipo: 'assinaturas', nome: 'Spotify', chave: 'SPOTIFY', valor: 23.9, dia: 8 }, { id: '2', auto: true, tipo: 'assinaturas', nome: 'X', chave: 'DL SPOTIFY P A', valor: 23.9, dia: 8, ult: '2026-12-08' }], naoRecorrentes: [] }); N.acharContas(M, H); assert.deepEqual(M.recorrentes.map(r => r.id), ['m']);
+});
+test('parcela do cartão não fica como pendente depois do vencimento da fatura', () => {
+  const p = (d, n, m) => tx('b', d, -29.9, `EC BECONFIDEN ${n}/12`, 'compras', { parcela: { n, total: 12 }, mesFatura: m }), S = base({ contas: [{ id: 'b', tipo: 'cartao', fecha: 1, vence: 8 }], tx: [p('2026-09-15', 8, '2026-10'), p('2026-10-15', 9, '2026-11')] });
+  assert.equal(N.aVencer(S, '2026-12-05').length, 1); assert.equal(N.aVencer(S, '2026-12-20').length, 0); assert.equal(N.futuro(S, '2026-12-20')[0].parcelas, 29.9);
+});
