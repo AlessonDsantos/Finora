@@ -62,6 +62,12 @@ Quem administra o Firebase consegue ver os lançamentos de todos os usuários pe
 - Transferência entre suas contas e dinheiro guardado não são gasto.
 - "Ainda dá para gastar" = renda − o que saiu − o que foi guardado − o que ainda vai vencer no mês.
 
+## Importar em PDF
+
+- `js/pdf.js` lê o PDF no próprio aparelho, com a biblioteca PDF.js (`vendor/pdf.min.mjs`, licença Apache 2.0), carregada só na primeira vez que alguém importa um PDF. O arquivo e a senha dele não são enviados nem guardados.
+- Conhece conta e fatura do Nubank e do Santander e confere a soma com o total do PDF. Outros bancos passam por uma leitura geral, sem conferência.
+- PDF escaneado (imagem) não é aceito. Se um banco mudar o desenho do PDF, a tela avisa quando a soma não bate.
+
 ## Onde dá para economizar
 
 - Compara o mês atual com o anterior até o mesmo dia e estima o resto pelo fim do mês passado.

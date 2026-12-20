@@ -222,3 +222,6 @@ body:not(.sem-menu) #instalar { bottom: calc(4.75rem + env(safe-area-inset-botto
 .dicas { margin: 1rem 0; border-bottom: 1px solid var(--linha); } .dicas details { border-top: 1px solid var(--linha); } .dicas summary { min-height: 3.1rem; display: flex; align-items: center; gap: .8rem; cursor: pointer; } .dicas summary::-webkit-details-marker { display: none; } .dicas summary b { flex: 1; } .dicas summary span { font-weight: 650; white-space: nowrap; } .dicas summary::after { content: ''; width: .5rem; height: .5rem; flex: none; border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(45deg); margin: -.2rem .3rem 0 0; } .dicas details[open] summary::after { transform: rotate(225deg); margin-top: .2rem; }
 .dicas ul { margin: .7rem 0; padding-left: 1.2rem; display: grid; gap: .4rem; list-style: disc; } .dicas .linha-bt { align-items: center; padding-bottom: 1.1rem; }
 
+
+.conferir { max-height: 18rem; overflow: auto; border: 1px solid var(--linha); border-radius: .7rem; padding: 0 .8rem; } .conferir .item small { grid-column: 1 / -1; }
+.conferir .item .n { white-space: normal; overflow: visible; overflow-wrap: anywhere; }

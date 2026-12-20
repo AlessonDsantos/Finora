@@ -168,7 +168,7 @@
 
   function vindaVazia() {
     return `<div class="vinda"><h1>Traga seus lançamentos para descobrir por que não sobra</h1><p>O ideal são três meses de conta e de cartão. Com isso o app acha parcelas e assinaturas sozinho.</p>
-      <div class="linha-bt"><button class="bt forte" data-acao="conectar">Conectar banco</button><button class="bt" data-acao="importar">Importar OFX ou CSV</button>${loja.tipo === 'exemplo' ? '' : '<button class="bt" data-acao="exemplo">Ver com dados de exemplo</button>'}</div></div>`;
+      <div class="linha-bt"><button class="bt forte" data-acao="conectar">Conectar banco</button><button class="bt" data-acao="importar">Importar PDF, OFX ou CSV</button>${loja.tipo === 'exemplo' ? '' : '<button class="bt" data-acao="exemplo">Ver com dados de exemplo</button>'}</div></div>`;
   }
 
   function filtrados() {
@@ -227,7 +227,7 @@
         ${S.conexoes.length ? `<ul class="lista">${S.conexoes.map(x => `<li><div class="item"><span class="n">${e(x.banco)}</span><button class="bt perigo" data-acao="desconectar" data-id="${e(x.id)}">Desconectar</button><small style="white-space:normal">${x.erro ? `<span class="ruim">${e(x.erro)}</span>` : `Dados do banco de ${quando(x.atualizadoEm)}`}. Última busca: ${quando(x.ultima)}</small></div></li>`).join('')}</ul>` : ''}
         <div class="linha-bt"><button class="bt forte" data-acao="conectar">Conectar banco</button>${S.conexoes.length ? `<button class="bt" data-acao="sincronizar" ${ui.sinc ? 'disabled' : ''}>${ui.sinc ? 'Buscando…' : 'Buscar agora'}</button>` : ''}</div></div></section>
       ${S.titulares.length ? `<section class="folha ajuste"><header><h2>Pessoas</h2><p class="fraca">De quem são os bancos. Cada pessoa usa as próprias chaves do Meu Pluggy.</p></header><div class="corpo"><ul class="lista">${S.titulares.map(t => `<li><div class="item pessoa"><span class="n">${avatar(t.id, 'mini')}${e(t.nome)}</span><span class="linha-bt"><button class="bt" data-acao="editar-pessoa" data-id="${e(t.id)}" aria-label="Editar ${e(t.nome)}">Editar</button><button class="bt" data-acao="chaves" data-id="${e(t.id)}" aria-label="Trocar chaves de ${e(t.nome)}">Trocar chaves</button><button class="bt perigo" data-acao="tirar-chaves" data-id="${e(t.id)}" aria-label="Remover ${e(t.nome)}">Remover</button></span><small>${+t.renda ? `Renda de ${R(t.renda)}` : 'Renda pela média dos últimos meses'}</small></div></li>`).join('')}</ul><div><button class="bt" data-acao="chaves">Adicionar pessoa</button></div></div></section>` : ''}
-      <section class="folha ajuste"><header><h2>Importar arquivo</h2><p class="fraca">Aceita OFX e CSV, de conta ou de cartão. Pode importar o mesmo arquivo de novo: nada entra repetido.</p></header><div class="corpo"><div class="linha-bt"><button class="bt" data-acao="importar">Escolher arquivo</button></div></div></section>
+      <section class="folha ajuste"><header><h2>Importar arquivo</h2><p class="fraca">Aceita PDF, OFX e CSV, de conta ou de cartão. O arquivo é lido neste aparelho. Se o banco oferecer OFX, prefira: é o mais exato. Pode importar o mesmo arquivo de novo: nada entra repetido.</p></header><div class="corpo"><div class="linha-bt"><button class="bt" data-acao="importar">Escolher arquivo</button></div></div></section>
       <section class="folha ajuste"><header><h2>Contas e cartões</h2></header><div class="corpo">${S.contas.length ? `<ul class="lista">${S.contas.map(x => `<li><button class="item" data-acao="conta" data-id="${e(x.id)}"><span class="n">${e(x.nome)}</span><span class="v">${x.tipo === 'banco' && x.saldo != null ? R(x.saldo) : ''}</span><small>${x.tipo === 'cartao' ? (x.vence ? `Fecha dia ${x.fecha || '?'}, vence dia ${x.vence}` : 'Informe fechamento e vencimento') : 'Conta'}${S.titulares.length ? (N.donoDaConta(S, x.id) ? ', de ' + e(nomeP(N.donoDaConta(S, x.id))) : ', sem pessoa definida') : ''}</small></button></li>`).join('')}</ul>` : '<p class="fraca">Aparecem aqui quando você conecta ou importa.</p>'}</div></section>
       <section class="folha ajuste"><header><h2>Acertar as contas</h2><p class="fraca">Três informações que deixam os totais mais certos. O app funciona sem elas: ajuste se algum número parecer errado.</p></header><div class="corpo"><form class="form regras" data-form="config">
         <div><h3>Pix entre contas da casa</h3><p class="fraca">Mandar dinheiro de um banco seu para outro, ou para quem divide o Finora com você, não é gasto: o dinheiro continua na casa. Com os nomes completos, o app reconhece esses Pix e deixa fora dos gastos e das entradas.</p><label>Nome completo de cada pessoa, como aparece no Pix<input name="nome" placeholder="Ex.: Ana Souza Lima, João Lima" value="${e(c.nome)}" autocomplete="off"></label><p class="fraca pequena">Separe os nomes com vírgula. Só o primeiro nome não basta.</p></div>
@@ -384,7 +384,7 @@
       const t = { id: N.novoId(), conta: f.get('conta'), data: f.get('data'), desc: s < 0 ? 'Guardado na reserva' : 'Retirado da reserva', valor: v * s, origem: 'manual', categoria: 'guardado', catManual: true };
       S.tx.push(t); salvarTx([t]); recado(s < 0 ? 'Anotado na reserva.' : 'Retirada anotada.');
     },
-    conectar: enviarConexao, chaves: enviarChaves, vincular: enviarVinculo, importar: confirmarImportacao, mapa: aplicarMapa
+    conectar: enviarConexao, chaves: enviarChaves, vincular: enviarVinculo, senhapdf: enviarSenhaPDF, importar: confirmarImportacao, mapa: aplicarMapa
   };
   function reclassificar() { // só mexe no que você não escolheu à mão
     const m = S.tx.filter(t => { if (t.catManual) return false; const c = N.classificar(S, t, contaDe(t.conta)); if (c === t.categoria || (t.categoria === 'transferencia' && ['pessoas', 'entradas'].includes(c))) return false; t.categoria = c; return true; });
@@ -396,17 +396,45 @@
   function escolherArquivo(aceita, fn) { const i = document.createElement('input'); i.type = 'file'; i.accept = aceita; i.onchange = () => i.files[0] && fn(i.files[0]); i.click(); }
   async function lerArquivo(arq) {
     if (arq.size > 8e6) return recado('Arquivo muito grande para um extrato. O limite é 8 MB.');
-    if (/\.(pdf|xlsx?)$/i.test(arq.name)) return abrir('Este formato não serve', `<p>O arquivo é ${e(arq.name.split('.').pop().toUpperCase())}. No site ou app do banco, exporte de novo escolhendo OFX ou CSV.</p>`);
-    const txt = N.textoDe(await arq.arrayBuffer());
+    if (/\.xlsx?$/i.test(arq.name)) return abrir('Este formato não serve', '<p>O arquivo é uma planilha do Excel. No site ou app do banco, exporte em PDF, OFX ou CSV.</p>');
+    const bytes = new Uint8Array(await arq.arrayBuffer());
+    if (N.textoDe(bytes.slice(0, 1024)).includes('%PDF-')) return lerPDF(arq.name, bytes);
+    const txt = N.textoDe(bytes);
     const r = /<OFX>|<STMTTRN>/i.test(txt) ? N.lerOFX(txt) : N.lerCSV(txt);
     pendenteImp = { nome: arq.name, txt, ...r };
     if (r.precisaMapa) return formMapa();
     if (!r.lancamentos.length) return abrir('Nenhum lançamento encontrado', '<p>O arquivo foi lido, mas não tem lançamentos com data e valor. Confira se o período escolhido no banco não está vazio.</p>');
     formImportar();
   }
+  let pdfEspera = null; // PDF com senha: fica só na memória, até a pessoa digitar
+  async function lerPDF(nome, bytes, senha) {
+    const mostra = (...a) => { abrir(...a); return false; }; // false: não fecha a janela que acabou de abrir
+    let pags; if (!senha) recado('Lendo o PDF…');
+    try { pags = await LeitorPDF.abrir(bytes, senha); }
+    catch (x) {
+      if (x.senha === 'errada') return 'Senha incorreta. Veja no aviso ou e-mail do banco qual é a senha do PDF.';
+      if (x.senha) { pdfEspera = { nome, bytes }; abrir('PDF com senha', `<p>O banco protegeu este arquivo. Costuma ser o CPF ou os primeiros números dele, sem pontos.</p><form class="form" data-form="senhapdf" autocomplete="off"><label>Senha do PDF<input type="password" name="senha" required autocomplete="off"></label><p class="fraca pequena">É a senha do arquivo, não a da sua conta no banco. Ela é usada só neste aparelho e não fica guardada.</p><button class="bt forte">Abrir</button></form>`); return false; }
+      console.error(x); return mostra('Não consegui abrir este PDF', '<p>O arquivo pode estar danificado, ou a internet caiu na primeira leitura. Tente de novo ou exporte em OFX ou CSV.</p>');
+    }
+    pdfEspera = null; const r = LeitorPDF.interpretar(pags, hoje);
+    if (r.semTexto) return mostra('Este PDF é uma imagem', '<p>Ele foi escaneado ou é uma foto, então não há texto para ler. Baixe o PDF original no app ou site do banco, ou exporte em OFX ou CSV.</p>');
+    pendenteImp = { nome, ...r };
+    if (!r.lancamentos.length) return mostra('Nenhum lançamento encontrado', '<p>Abri o PDF, mas não encontrei linhas com data e valor. O formato deste banco pode ser diferente do que o app conhece.</p><p>Exporte em OFX ou CSV, se o banco oferecer.</p>');
+    formImportar(); return false;
+  }
+  function enviarSenhaPDF(f) { if (!pdfEspera) return 'Escolha o arquivo de novo.'; return lerPDF(pdfEspera.nome, pdfEspera.bytes, f.get('senha').trim()); }
+  function avisoPDF(p) {
+    if (p.formato !== 'pdf') return '';
+    const c = p.confere, partes = [];
+    if (c && c.ok) partes.push(`<p class="bom"><b>${c.saldo ? 'O saldo final bate com o do PDF' : 'A soma bate com o total do PDF'}: ${R(c.dito)}.</b></p>`);
+    else if (c) partes.push(`<p class="aviso"><b>A soma não bate com o PDF.</b> Li ${R(c.lido)} e o arquivo mostra ${R(c.dito)}. ${p.cartao ? 'Pode ser saldo de uma fatura anterior ou um lançamento que não consegui ler.' : 'Pode faltar algum lançamento.'} Confira a lista antes de importar.</p>`);
+    else partes.push('<p class="aviso"><b>Não deu para conferir a soma deste PDF.</b> Compare a lista com o arquivo antes de importar.</p>');
+    if (p.semSinal) partes.push(`<p class="aviso">${p.semSinal} ${p.semSinal > 1 ? 'lançamentos não dizem' : 'lançamento não diz'} se é entrada ou gasto, e ${p.semSinal > 1 ? 'ficaram' : 'ficou'} como entrada.</p>`);
+    return partes.join('');
+  }
   function formMapa() {
     const l = pendenteImp.linhas.slice(0, 3), n = Math.max(0, ...pendenteImp.linhas.slice(0, 20).map(x => x.length));
-    if (n < 2) return abrir('Não reconheci este arquivo', '<p>Ele não parece um extrato em OFX ou CSV.</p>');
+    if (n < 2) return abrir('Não reconheci este arquivo', '<p>Ele não parece um extrato em PDF, OFX ou CSV.</p>');
     const op = (s) => Array.from({ length: n }, (_, i) => `<option value="${i}" ${i === s ? 'selected' : ''}>Coluna ${i + 1}: ${e((l.map(x => x[i]).find(Boolean) || 'vazia').slice(0, 24))}</option>`).join('');
     abrir('Onde está cada coisa?', `<p class="fraca">Não reconheci as colunas deste CSV. Indique as três.</p><form class="form" data-form="mapa"><label>Data<select name="data">${op(0)}</select></label><label>Descrição<select name="desc">${op(1)}</select></label><label>Valor<select name="valor">${op(n - 1)}</select></label><button class="bt forte">Continuar</button></form>`);
   }
@@ -417,15 +445,15 @@
   }
   function formImportar() {
     const p = pendenteImp, l = p.lancamentos, ds = l.map(x => x.data).sort(), nm = N.semAcento(p.nome).toLowerCase();
-    const cart = p.cartao || /fatura|cartao|credit/.test(nm), banco = /santander/.test(nm + p.txt.slice(0, 3000).toLowerCase()) ? 'santander' : /nubank|nu_|nu pagamentos/.test(nm + p.txt.slice(0, 3000).toLowerCase()) || /title/.test(p.txt.slice(0, 60)) ? 'nubank' : '';
+    const pdf = p.formato === 'pdf', cart = pdf ? !!p.cartao : p.cartao || /fatura|cartao|credit/.test(nm), banco = pdf ? p.banco : /santander/.test(nm + p.txt.slice(0, 3000).toLowerCase()) ? 'santander' : /nubank|nu_|nu pagamentos/.test(nm + p.txt.slice(0, 3000).toLowerCase()) || /title/.test(p.txt.slice(0, 60)) ? 'nubank' : '';
     const casa = (n, t) => (t === 'cartao') === cart && (!banco || N.semAcento(n).toLowerCase().includes(banco));
-    const ex = S.contas.find(c => casa(c.nome, c.tipo)), nv = ex ? -1 : Math.max(0, NOVAS.findIndex(x => casa(x[0], x[1])));
+    const outro = pdf && !banco, ex = outro ? null : S.contas.find(c => casa(c.nome, c.tipo)), nv = ex ? -1 : outro ? (cart ? 5 : 4) : Math.max(0, NOVAS.findIndex(x => casa(x[0], x[1])));
     const mf = /(\d{4}-\d{2})-\d{2}/.exec(p.nome);
-    p.mesSugerido = mf ? mf[1] : null;
-    abrir('Importar lançamentos', `<p><b>${l.length} lançamentos</b>, de ${ds[0].split('-').reverse().join('/')} a ${ds[ds.length - 1].split('-').reverse().join('/')}.</p>
+    p.mesSugerido = p.vence ? p.vence.slice(0, 7) : mf ? mf[1] : null;
+    abrir('Importar lançamentos', `<p><b>${l.length} lançamentos</b>, de ${ds[0].split('-').reverse().join('/')} a ${ds[ds.length - 1].split('-').reverse().join('/')}.</p>${avisoPDF(p)}
       <form class="form" data-form="importar"><label>De qual conta é este arquivo?<select name="conta" id="imp-conta">${S.contas.length ? `<optgroup label="Suas contas">${opConta(ex && ex.id)}</optgroup>` : ''}<optgroup label="Criar nova">${NOVAS.map((x, i) => `<option value="nova:${i}" ${i === nv ? 'selected' : ''}>${x[0]}</option>`).join('')}</optgroup></select></label><div id="imp-dono" hidden>${campoPessoa(V.pessoa || (S.titulares[0] || {}).id, 'De quem é esta conta?')}</div>
-      <div id="imp-cartao" class="form" hidden><div class="par" id="imp-dias"><label>Dia em que fecha<input type="number" name="fecha" min="1" max="31"></label><label>Dia em que vence<input type="number" name="vence" min="1" max="31"></label></div><label>Mês em que esta fatura vence<input type="month" name="mesFatura" value="${p.mesSugerido || ''}"></label><p class="fraca pequena" style="margin-top:-.6rem">Deixe em branco se o arquivo tiver mais de uma fatura.</p></div>
-      <div><h3 style="font-size:1rem">Confira os sinais</h3><ul class="lista" id="imp-amostra"></ul></div>
+      <div id="imp-cartao" class="form" hidden><div class="par" id="imp-dias"><label>Dia em que fecha<input type="number" name="fecha" min="1" max="31"></label><label>Dia em que vence<input type="number" name="vence" min="1" max="31" value="${p.vence ? +p.vence.slice(8) : ''}"></label></div><label>Mês em que esta fatura vence<input type="month" name="mesFatura" value="${p.mesSugerido || ''}"></label><p class="fraca pequena" style="margin-top:-.6rem">Deixe em branco se o arquivo tiver mais de uma fatura.</p></div>
+      <div><h3 style="font-size:1rem">Confira ${pdf ? 'a lista' : 'os sinais'}</h3><ul class="lista ${pdf ? 'conferir' : ''}" id="imp-amostra"></ul></div>
       <label class="marca-ok"><input type="checkbox" name="inverter" id="imp-inv"><span>Está trocado: o que é gasto aparece como entrada</span></label><button class="bt forte">Importar</button></form>`);
     atualizarImportar(true);
   }
@@ -433,7 +461,7 @@
     const v = $('#imp-conta').value, c = contaDe(v), cart = c ? c.tipo === 'cartao' : NOVAS[+v.split(':')[1]][1] === 'cartao', inv = $('#imp-inv');
     $('#imp-cartao').hidden = !cart; $('#imp-dono').hidden = !!c || !varias(); $('#imp-dias').hidden = !!(c && c.vence);
     if (trocouConta) inv.checked = cart && N.faturaInvertida(pendenteImp.lancamentos);
-    $('#imp-amostra').innerHTML = pendenteImp.lancamentos.slice(0, 4).map(x => { const val = inv.checked ? -x.valor : x.valor; return `<li><div class="item" style="min-height:2.6rem"><span class="n">${e(x.desc)}</span><span class="v ${val > 0 ? 'bom' : ''}">${val > 0 ? 'entrada' : 'gasto'} ${R(Math.abs(val))}</span></div></li>`; }).join('');
+    $('#imp-amostra').innerHTML = (pendenteImp.formato === 'pdf' ? pendenteImp.lancamentos : pendenteImp.lancamentos.slice(0, 4)).map(x => { const val = inv.checked ? -x.valor : x.valor; return `<li><div class="item" style="min-height:2.6rem"><span class="n">${e(x.desc)}</span><span class="v ${val > 0 ? 'bom' : ''}">${val > 0 ? 'entrada' : 'gasto'} ${R(Math.abs(val))}</span>${pendenteImp.formato === 'pdf' ? `<small>${x.data.split('-').reverse().join('/')}${x.parcela ? `, parcela ${x.parcela.n}/${x.parcela.total}` : ''}</small>` : ''}</div></li>`; }).join('');
   }
   function confirmarImportacao(f) {
     const v = f.get('conta'); let c = contaDe(v);
@@ -466,9 +494,9 @@
       <li><b>Quem mais pode ver.</b> Outros usuários não veem seus dados. Quem administra este Finora tem acesso ao banco de dados.</li>
       <li><b>Se mudar de ideia.</b> Cancele quando quiser, no app do banco ou no Meu Pluggy.</li></ul>
       <p>Pesquise e decida: <a href="https://www.bcb.gov.br/meubc/encontreinstituicao" target="_blank" rel="noopener">consulta de empresas no Banco Central</a> e <a href="https://www.pluggy.ai/docs/politica-de-privacidade.pdf" target="_blank" rel="noopener">política de privacidade da Pluggy</a>.</p></details>`;
-  const semConectar = () => `<div class="sem-conectar"><p><b>Prefere não conectar?</b> Baixe o extrato no app do banco, em OFX ou CSV, e importe aqui. Nada passa pela Pluggy, mas você precisa repetir quando quiser atualizar.</p><button type="button" class="bt" data-acao="importar">Importar extrato</button></div>`;
+  const semConectar = () => `<div class="sem-conectar"><p><b>Prefere não conectar?</b> Baixe o extrato no app do banco, em PDF, OFX ou CSV, e importe aqui. Nada passa pela Pluggy, mas você precisa repetir quando quiser atualizar.</p><button type="button" class="bt" data-acao="importar">Importar extrato</button></div>`;
   function formConectar() {
-    if (loja.tipo !== 'nuvem') return abrir('Conectar banco', `<p>A conexão automática funciona quando você entra com sua conta no Finora publicado.</p><p>Enquanto isso, você já pode usar o app com arquivo OFX ou CSV.</p><div class="linha-bt"><button class="bt forte" data-acao="importar">Importar OFX ou CSV</button></div>`);
+    if (loja.tipo !== 'nuvem') return abrir('Conectar banco', `<p>A conexão automática funciona quando você entra com sua conta no Finora publicado.</p><p>Enquanto isso, você já pode usar o app com arquivo PDF, OFX ou CSV.</p><div class="linha-bt"><button class="bt forte" data-acao="importar">Importar PDF, OFX ou CSV</button></div>`);
     if (!S.titulares.length) return formChaves();
     abrir('Conectar banco', `<ol class="passos"><li>Em <a href="https://meu.pluggy.ai" target="_blank" rel="noopener">meu.pluggy.ai</a>, conecte o banco.</li><li>Em “Acesso à API”, libere essa conexão.</li><li>Copie o Item ID do banco e cole aqui.</li></ol><form class="form" data-form="conectar"><label>Banco<input name="banco" list="bancos" required maxlength="30"><datalist id="bancos"><option>Nubank<option>Santander<option>Itaú<option>Bradesco<option>Inter<option>Caixa<option>Banco do Brasil</datalist></label><label>Item ID<input name="itemId" required autocomplete="off" spellcheck="false" placeholder="00000000-0000-0000-0000-000000000000"></label><button class="bt forte">Conectar</button></form><p class="fraca pequena">Chaves cadastradas: ${e(S.titulares.map(t => t.nome).join(' e '))}. O banco é de outra pessoa? <button class="texto" data-acao="chaves">Adicionar as chaves dela</button></p>${ehSeguro()}${semConectar()}`);
   }
@@ -601,7 +629,7 @@
     'apagar-conta'(b) { const id = b.dataset.id, l = S.tx.filter(t => t.conta === id); confirmar('Apagar conta', `Vai apagar ${contaDe(id).nome} e ${l.length} lançamentos dela. Não dá para desfazer.`, 'Apagar', () => { S.tx = S.tx.filter(t => t.conta !== id); S.contas = S.contas.filter(c => c.id !== id); S.conexoes.forEach(c => Object.keys(c.mapa).forEach(k => { if (c.mapa[k] === id) delete c.mapa[k]; })); apagarTx(l); salvarGeral(); recado('Conta apagada.'); desenhar(); }); },
     'sim-rec'(b) { const s = N.sugerirRecorrentes(V, hoje).find(x => x.chave === b.dataset.chave && (x.titular || '') === b.dataset.titular); if (s) { S.recorrentes.push({ id: N.novoId(), nome: s.nome, valor: s.valor, dia: s.dia, tipo: s.tipo, chave: s.chave, ...(s.titular ? { titular: s.titular } : {}) }); salvarGeral(); desenhar(); recado(s.nome + ' entrou na previsão.'); } },
     'nao-rec'(b) { S.naoRecorrentes.push(b.dataset.chave); salvarGeral(); desenhar(); },
-    importar() { escolherArquivo('.ofx,.csv,.txt,.qfx', (a) => lerArquivo(a).catch(x => { console.error(x); recado('Não consegui ler este arquivo.'); })); },
+    importar() { escolherArquivo('.pdf,.ofx,.csv,.txt,.qfx,application/pdf', (a) => lerArquivo(a).catch(x => { console.error(x); recado('Não consegui ler este arquivo.'); })); },
     sincronizar() { sincronizar(false); },
     desconectar(b) { confirmar('Desconectar banco', 'O app para de buscar lançamentos. O que já veio continua aqui. Para cancelar também a autorização, faça isso em meu.pluggy.ai.', 'Desconectar', () => { S.conexoes = S.conexoes.filter(c => c.id !== b.dataset.id); salvarGeral(); recado('Banco desconectado.'); desenhar(); }); },
     confirmado() { const f = aoConfirmar; aoConfirmar = null; fechar(); if (f) Promise.resolve(f()).catch(falhou); },
