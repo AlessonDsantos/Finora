@@ -198,8 +198,8 @@ test('compras voltam a ser uma só, com o que já estava salvo', () => {
 });
 test('assinaturas cobradas entram e saem sozinhas, sem repetir', () => {
   const S = base({ tx: [tx('b', '2026-11-08', -20, 'DL SPOTIFY P4A51', 'assinaturas'), tx('b', '2026-12-08', -23.9, 'DL SPOTIFY P4A51', 'assinaturas'), tx('b', '2026-12-06', -6.5, 'EBN CAPCUT', 'assinaturas')], recorrentes: [], naoRecorrentes: ['EBN CAPCUT'] });
-  assert.equal(N.acharAssinaturas(S, '2026-12-19'), true); assert.deepEqual(S.recorrentes.map(r => [r.valor, r.dia]), [[23.9, 8]]); assert.equal(N.acharAssinaturas(S, '2026-12-19'), false); assert.equal(N.resumo(S, '2026-12').recsVistos.size, 1);
-  assert.equal(N.acharAssinaturas(S, '2027-04-01'), true); assert.equal(S.recorrentes.length, 0);
+  assert.equal(N.acharContas(S, '2026-12-19'), true); assert.deepEqual(S.recorrentes.map(r => [r.valor, r.dia]), [[23.9, 8]]); assert.equal(N.acharContas(S, '2026-12-19'), false); assert.equal(N.resumo(S, '2026-12').recsVistos.size, 1);
+  assert.equal(N.acharContas(S, '2027-04-01'), true); assert.equal(S.recorrentes.length, 0);
 });
 test('posso comprar: agora, melhor mês e conta aberta', () => {
   const l = ['2026-10', '2026-11'].flatMap(m => [tx('b', m + '-01', 3000, 'SALARIO', 'salario'), tx('b', m + '-09', -1000, 'MERCADO', 'mercado')]);
@@ -210,4 +210,21 @@ test('posso comprar: agora, melhor mês e conta aberta', () => {
   assert.deepEqual(s.agora.meses.map(x => x.sobra), [100, 100, 100]); assert.equal(s.agora.nivel, 'nao'); assert.equal(s.agora.pior.com, -100); assert.equal(s.melhor.compra, '2027-03'); assert.equal(s.melhor.pior.com, 300); assert.deepEqual(s.acabam.map(x => x.nome), ['Moto']); assert.equal(s.aVista, '2027-03');
   assert.equal(N.simularCompra(S, '2026-12-19', { valor: 50, vezes: 1 }).agora.nivel, 'aperta'); assert.equal(N.simularCompra(base({ tx: [] }), '2026-12-19', { valor: 50, vezes: 1 }).semRenda, true);
   const w = N.resumoSemana({ ...S, config: { renda: 3000, teto: 2500 } }, '2026-12-13'); assert.equal(w.gasto, 400); assert.equal(w.top.id, 'mercado'); assert.equal(w.ate, '2026-12-19'); assert.equal(w.livre, 200);
+});
+test('contas dos últimos 3 meses: entram sozinhas, com dia e média, e somem ao pagar', () => {
+  const l = []; const p = (d, v, ds, c) => l.push(tx('b', d, -v, ds, c));
+  [['09', 24, 150], ['10', 22, 180], ['11', 24, 210]].forEach(([m, d, v]) => p(`2026-${m}-${d}`, v, 'ENEL SP', 'contas'));
+  ['09', '10', '11'].forEach(m => { p(`2026-${m}-30`, 800, 'PREST EMPRESTIMO BANCO', 'emprestimo'); p(`2026-${m}-10`, 550, 'PREST EMPRESTIMO BANCO', 'emprestimo'); p(`2026-${m}-12`, 300, 'COLEGIO SOL', 'educacao'); p(`2026-${m}-03`, 60, 'IFOOD', 'delivery'); });
+  p('2026-12-10', 550, 'PREST EMPRESTIMO BANCO', 'emprestimo'); p('2026-10-05', 90, 'DENTISTA', 'saude'); p('2026-11-05', 90, 'DENTISTA', 'saude');
+  const S = base({ tx: l, recorrentes: [], naoRecorrentes: [], contas: [{ id: 'b', tipo: 'banco' }] }), H = '2026-12-20'; assert.equal(N.acharContas(S, H), true); assert.equal(N.acharContas(S, H), false);
+  const v = () => N.aVencer(S, H).map(x => [x.nome, x.valor, x.data.slice(8)]);
+  assert.deepEqual(v(), [['Colegio Sol', 300, '12'], ['Enel Sp', 180, '24'], ['Prest Emprestimo Banco', 800, '30']]); assert.equal(S.recorrentes.find(r => r.nome === 'Enel Sp').media, true);
+  p('2026-12-19', 300, 'COLEGIO SOL', 'educacao'); p('2026-12-20', 199, 'ENEL SP', 'contas'); assert.deepEqual(v().map(x => x[1]), [800]);
+  p('2027-01-02', 800, 'PREST EMPRESTIMO BANCO', 'emprestimo'); assert.ok(!N.aVencer(S, '2027-01-03').some(x => x.valor === 800 && x.mes === '2026-12')); assert.ok(N.aVencer(S, '2027-01-03').some(x => x.valor === 800 && x.data === '2027-01-30'), 'pago dia 2 é a conta de dezembro');
+});
+test('conta cadastrada com outro nome: some pelo valor ou ao apontar o pagamento', () => {
+  const S = base({ contas: [{ id: 'b', tipo: 'banco' }], tx: [tx('b', '2026-12-18', -187.43, 'CONCESSIONARIA XYZ', 'contas')], baixas: {}, recorrentes: [{ id: 'r', nome: 'Luz', chave: 'LUZ', valor: 187.43, dia: 20, tipo: 'fixas' }, { id: 'i', nome: 'Internet', chave: 'INTERNET', valor: 100, dia: 15, tipo: 'fixas' }] }), H = '2026-12-20';
+  assert.deepEqual(N.aVencer(S, H).map(x => x.nome), ['Internet']); const t = tx('b', '2026-12-15', -104.9, 'FIBRANET TELECOM', 'contas'); S.tx.push(t);
+  const x = N.aVencer(S, H)[0]; assert.deepEqual(N.candidatos(S, x).map(y => y.id)[0], t.id); N.ligarPagamento(S, x, t); assert.equal(N.aVencer(S, H).length, 0);
+  S.tx.push(tx('b', '2027-01-14', -104.9, 'FIBRANET TELECOM', 'contas')); assert.ok(!N.aVencer(S, '2027-01-20').some(y => y.nome === 'Internet'), 'aprendeu o nome');
 });

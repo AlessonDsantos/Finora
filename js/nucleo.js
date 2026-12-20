@@ -434,7 +434,7 @@
     return (S.recorrentes || []).find(r => {
       if (r.titular && donoDaConta(S, t.conta) !== r.titular) return false;
       const k = chave(r.chave || r.nome);
-      return k && (ch === k || (k.length >= 4 && ch.includes(k)));
+      return k && (ch === k || (k.length >= 4 && ch.includes(k))) && (!r.porValor || Math.abs(-t.valor - r.valor) <= r.valor * 0.05); // dois empréstimos com o mesmo nome: separa pelo valor
     }) || null;
   }
   // Classifica cada lançamento: entrou, gasto (com grupo), guardado ou neutro
@@ -626,6 +626,22 @@
   // Cada conta tem uma chave: r = conta ou assinatura do mês, p = parcela do mês, c = conta avulsa. "baixas" guarda a resposta: pago, não vai pagar ou nova data.
   const soManual = (S) => !(S.conexoes || []).length && !(S.todasTx || S.tx).some(t => t.origem !== 'manual');
   const somaDias = (d, n) => new Date(Date.parse(d + 'T12:00:00Z') + n * 864e5).toISOString().slice(0, 10);
+  // Quais contas do mês já foram pagas. Perto da virada, o banco antecipa ou atrasa: pago dia 2 pode ser a conta do dia 30.
+  function pagasNoMes(S, m) {
+    const ini = somaMes(m, -1) + '-25', fim = somaMes(m, 1) + '-05', l = (S.todasTx || S.tx).filter(t => t.valor < 0 && !t.ignorar && ((t.data >= ini && t.data <= fim) || t.recMes === m)), vistas = new Set();
+    for (const t of l) {
+      const r = recorrenteDe(S, t); if (!r) continue;
+      const d = +t.data.slice(8), q = t.recMes || somaMes(t.data.slice(0, 7), +r.dia >= 25 && d <= 5 ? -1 : +r.dia <= 5 && d >= 25 ? 1 : 0);
+      if (q === m) vistas.add(r.id);
+    }
+    for (const r of S.recorrentes || []) { // cadastrada à mão, com outro nome no extrato: o mesmo valor, perto do dia
+      if (r.auto || vistas.has(r.id)) continue; const venc = m + '-' + p2(Math.min(+r.dia || 1, diasNoMes(m)));
+      if (l.some(t => !recorrenteDe(S, t) && mesmoPagamento(t, r.nome, r.valor, venc) && (!r.titular || donoDaConta(S, t.conta) === r.titular))) vistas.add(r.id);
+    }
+    return vistas;
+  }
+  // Mesmo valor e até 5 dias de diferença: basta o nome parecido ou um valor com centavos, que dificilmente se repete
+  const mesmoPagamento = (t, nome, valor, data) => t.origem !== 'manual' && t.valor < 0 && Math.abs(t.valor + valor) < 0.005 && difDias(t.data, data) <= 5 && (Math.round(valor * 100) % 100 !== 0 || semAcento(nome).toUpperCase().split(/[^A-Z]+/).some(x => x.length >= 4 && semAcento(t.desc).toUpperCase().includes(x)));
   function agenda(S, hoje) {
     const mes = hoje.slice(0, 7), ant = somaMes(mes, -1), todas = S.todasTx || S.tx, baixas = S.baixas || {}, manual = soManual(S), out = [], ct = indice(S).ct;
     const vence = (m, d) => m + '-' + p2(Math.min(+d || diasNoMes(m), diasNoMes(m)));
@@ -637,8 +653,8 @@
     };
     const recs = (S.recorrentes || []).filter(r => !r.inativo), grupos = parcelamentos(S, hoje);
     for (const m of [ant, mes]) {
-      const r = recs.length ? resumo(S, m) : null;
-      for (const rec of recs) if (!r.recsVistos.has(rec.id) && !(rec.desde > m)) por({ k: `r:${rec.id}:${m}`, mes: m, ref: rec, nome: rec.nome, valor: +rec.valor, data: vence(m, rec.dia || 1), tipo: rec.tipo }, rec.perguntar, rec.criado);
+      const pagas = recs.length ? pagasNoMes(S, m) : null;
+      for (const rec of recs) if (!pagas.has(rec.id) && !(rec.desde > m)) por({ k: `r:${rec.id}:${m}`, mes: m, ref: rec, nome: rec.nome, valor: +rec.valor, data: vence(m, rec.dia || 1), tipo: rec.tipo }, rec.perguntar, rec.criado);
       for (const g of parcelasNoMes(grupos, m)) {
         if (g.meses.has(m) || (g.auto && m === ant)) continue;
         const c = ct.get(g.conta), n = difMes(g.inicio, m) + 1, o = { mes: m, nome: `${g.nome} (${n}/${g.total})`, valor: g.valor, data: vence(m, g.dia || (c && c.vence)), tipo: 'parcelas' };
@@ -647,8 +663,7 @@
       }
     }
     for (const c of S.compromissos || []) {
-      const pal = semAcento(c.nome).toUpperCase().split(/[^A-Z]+/).filter(x => x.length >= 4); // já chegou pelo banco ou por arquivo
-      if (todas.some(t => t.origem !== 'manual' && t.valor < 0 && Math.abs(t.valor + c.valor) < 0.005 && difDias(t.data, c.data) <= 5 && pal.some(x => semAcento(t.desc).toUpperCase().includes(x)))) continue;
+      if (todas.some(t => mesmoPagamento(t, c.nome, c.valor, c.data))) continue; // já chegou pelo banco ou por arquivo
       por({ k: 'c:' + c.id, mes: c.data.slice(0, 7), ref: c, nome: c.nome, valor: +c.valor, data: c.data, tipo: 'avulsa' }, c.perguntar !== false, null);
     }
     return out.sort((a, b) => a.quando.localeCompare(b.quando) || a.nome.localeCompare(b.nome));
@@ -718,20 +733,49 @@
     const livre = Math.max(0, Math.min(p.temRenda ? p.valor : Infinity, teto ? teto - r.saiu - p.falta : Infinity)), dias = Math.min(7, p.dias);
     return { gasto: arred(gasto), anterior: arred(anterior), top: top ? { id: top[0], nome: ix.cats.get(top[0]).nome, valor: arred(top[1]) } : null, teto, usoTeto: teto ? r.saiu / teto : 0, parteMes: +hoje.slice(8) / diasNoMes(mes), livre: isFinite(livre) ? arred(livre) : null, ate: somaDias(hoje, dias - 1), semana: isFinite(livre) ? arred(livre / p.dias * dias) : null, aindaEntra: p.aindaEntra, ini, fim: somaDias(hoje, -1) };
   }
-  // ---------- Assinaturas que já estão sendo cobradas ----------
-  function acharAssinaturas(S, hoje) { // entram sozinhas em Compromissos e saem se a cobrança parar
-    const lim45 = somaDias(hoje, -45), lim70 = somaDias(hoje, -70), mapa = new Map(), nao = new Set((S.naoRecorrentes || []).map(n => chave(n))); let mudou = false;
-    const recs = S.recorrentes = S.recorrentes || [];
+  // ---------- O que se repete, pelos últimos 3 meses ----------
+  // Assinatura entra na primeira cobrança; conta fixa (luz, aluguel, empréstimo), com 2 meses; o resto, só com 3 meses de dia e valor parecidos.
+  function acharContas(S, hoje) {
+    const mes = hoje.slice(0, 7), ini = somaMes(mes, -3) + '-01', lim70 = somaDias(hoje, -70), ix = indice(S), nao = new Set((S.naoRecorrentes || []).map(n => chave(n))), mapa = new Map();
+    const recs = S.recorrentes = S.recorrentes || []; let mudou = false;
     for (const t of S.tx) {
-      if (t.valor >= 0 || t.ignorar || t.categoria !== 'assinaturas' || t.data > hoje || t.data < lim70 || (t.parcela && t.parcela.total > 1)) continue;
+      if (t.valor >= 0 || t.ignorar || t.data > hoje || t.data < ini || t.rec || (t.parcela && t.parcela.total > 1)) continue;
+      const cat = ix.cats.get(t.categoria) || ix.cats.get('outros'); if (cat.grupo === 'neutro' || cat.grupo === 'entrada' || HABITO.includes(cat.id)) continue;
       const k = chave(t.desc); if (k.length < 3 || nao.has(k)) continue;
-      const r = recorrenteDe(S, t);
-      if (r) { if (r.auto && t.data > (r.ult || '')) { r.ult = t.data; if (r.valor !== -t.valor) r.valor = -t.valor; mudou = true; } continue; }
-      const d = donoDaConta(S, t.conta) || '', g = d + '|' + k, a = mapa.get(g); if (t.data >= lim45 && (!a || t.data > a.t.data)) mapa.set(g, { t, k, d });
+      const r = recorrenteDe(S, t); if (r && !r.auto) continue;
+      const d = donoDaConta(S, t.conta) || '', g = d + '|' + k; (mapa.get(g) || mapa.set(g, { k, d, l: [] }).get(g)).l.push(t);
     }
-    for (const { t, k, d } of mapa.values()) { recs.push({ id: novoId(), nome: titulo(nomeLimpo(t)), valor: -t.valor, dia: +t.data.slice(8), tipo: 'assinaturas', chave: k, auto: true, ult: t.data, criado: hoje, perguntar: false, ...(d ? { titular: d } : {}) }); mudou = true; }
+    const vivas = new Set(), porConta = (l) => new Set(l.map(t => t.data.slice(0, 7))).size;
+    for (const { k, d, l } of mapa.values()) {
+      l.sort((a, b) => a.data.localeCompare(b.data));
+      const cat = ix.cats.get(l[l.length - 1].categoria) || {}, assin = cat.id === 'assinaturas', fixa = cat.grupo === 'fixas'; let grupos = [l], dividiu = false;
+      if (!assin && l.length / porConta(l) > 1.25) { // mais de uma por mês: só separa pelo valor se for conta fixa
+        if (!fixa) continue; grupos = []; dividiu = true;
+        for (const t of l) { const q = grupos.find(x => Math.abs(x[0].valor - t.valor) <= Math.abs(x[0].valor) * 0.05); if (q) q.push(t); else grupos.push([t]); }
+        grupos = grupos.filter(q => q.length / porConta(q) <= 1.25);
+      }
+      for (const q of grupos) {
+        const ult = q[q.length - 1], vs = q.slice(-3).map(t => -t.valor), med = soma(vs) / vs.length, dias = q.slice(-3).map(t => +t.data.slice(8)), alcance = Math.max(...dias) - Math.min(...dias), varia = Math.max(...vs.map(v => Math.abs(v - med))) / med;
+        if (assin ? ult.data < somaDias(hoje, -45) : porConta(q) < (fixa ? 2 : 3) || difMes(ult.data.slice(0, 7), mes) > 1 || varia > (fixa ? 0.6 : 0.15) || Math.min(alcance, 30 - alcance) > (fixa ? 8 : 6)) continue;
+        const media = !assin && varia > 0.02, ord = dias.slice().sort((a, b) => a - b);
+        const n = { valor: arred(media ? med : -ult.valor), dia: assin || alcance > 15 ? +ult.data.slice(8) : ord[ord.length >> 1], ult: ult.data, media, meses: porConta(q) };
+        let r = recs.find(x => x.auto && chave(x.chave) === k && (x.titular || '') === d && (!dividiu || Math.abs(x.valor - n.valor) <= n.valor * 0.05) && !vivas.has(x.id));
+        if (!r) { r = { id: novoId(), nome: titulo(nomeLimpo(ult)), tipo: assin ? 'assinaturas' : 'fixas', chave: k, auto: true, criado: hoje, perguntar: false, categoria: ult.categoria, ...(dividiu ? { porValor: true } : {}), ...(d ? { titular: d } : {}) }; recs.push(r); mudou = true; }
+        vivas.add(r.id); for (const c in n) if (r[c] !== n[c]) { r[c] = n[c]; mudou = true; }
+      }
+    }
     const antes = recs.length; S.recorrentes = recs.filter(r => !(r.auto && r.ult && r.ult < lim70));
     return mudou || S.recorrentes.length !== antes;
+  }
+  // "Foi este pagamento": liga a conta ao lançamento que já está no app e aprende o nome para os próximos meses
+  function ligarPagamento(S, x, t) {
+    (S.baixas = S.baixas || {})[x.k] = { s: 'pago', tx: t.id }; if (x.k[0] !== 'r') return;
+    t.rec = x.ref.id; t.recMes = x.mes; const k = chave(t.desc), l = S.tx.filter(y => y.valor < 0 && chave(y.desc) === k);
+    if (k.length >= 3 && !x.ref.auto && l.length / new Set(l.map(y => y.data.slice(0, 7))).size <= 1.25) x.ref.chave = k; // nome genérico, como "pagamento de boleto", não serve
+  }
+  function candidatos(S, x) { // pagamentos que podem ser desta conta: valor e data mais próximos primeiro
+    return S.tx.filter(t => t.valor < 0 && !t.ignorar && !t.rec && !recorrenteDe(S, t) && !(t.parcela && t.parcela.total > 1) && difDias(t.data, x.data) <= 12 && Math.abs(-t.valor - x.valor) <= x.valor * 0.5 && !Object.values(S.baixas || {}).some(b => b.tx === t.id))
+      .sort((a, b) => (Math.abs(-a.valor - x.valor) / x.valor + difDias(a.data, x.data) / 30) - (Math.abs(-b.valor - x.valor) / x.valor + difDias(b.data, x.data) / 30)).slice(0, 5);
   }
   function futuro(S, hoje, n) {
     const ps = parcelamentos(S, hoje), recs = (S.recorrentes || []).filter(r => !r.inativo), mes = hoje.slice(0, 7);
@@ -870,6 +914,6 @@
   return {
     composicao, limitesDoMes, alertasNovos, reserva, informarReserva, primeiroNome, donoDaConta, visao, CATEGORIAS, GRUPOS, categoriasDe, categoria, arred, soma, somaMes, difMes, diasNoMes, novoId, chave, numero, data, ehData, semAcento, lerParcela, classificar,
     marcarTransferencias, mesDaFatura, textoDe, lerOFX, lerCSV, faturaInvertida, prepararImportacao, conciliar, indice, mesDe, papel, recorrenteDe, resumo,
-    parcelamentos, parcelasNoMes, nomeLimpo, titulo, sugerirRecorrentes, aumentos, rendaPrevista, diaADia, simularCompra, resumoSemana, acharAssinaturas, casaNome, juntarCompras, ENTRA, aVencer, agenda, perguntas, novasPerguntas, registrarPagamento, limparBaixas, soManual, somaDias, podeGastar, futuro, diagnostico, analise, nomeMes, aplicarPluggy
+    parcelamentos, parcelasNoMes, nomeLimpo, titulo, sugerirRecorrentes, aumentos, rendaPrevista, diaADia, simularCompra, resumoSemana, acharContas, ligarPagamento, candidatos, casaNome, juntarCompras, ENTRA, aVencer, agenda, perguntas, novasPerguntas, registrarPagamento, limparBaixas, soManual, somaDias, podeGastar, futuro, diagnostico, analise, nomeMes, aplicarPluggy
   };
 });
