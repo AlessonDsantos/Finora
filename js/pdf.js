@@ -138,6 +138,30 @@
     return { banco: '', cartao, vence: venc || undefined, lancamentos: out, confere: null, geral: true, semSinal };
   }
 
+  // Última tentativa: data em qualquer lugar da linha, ou em uma linha só dela; descrição na linha do valor ou na de cima.
+  function solta(ls, hoje) {
+    const base = geral(ls, hoje), txt = lim(ls.map(l => l.t).join(' ')), cheias = [...txt.matchAll(/\b(\d{2})[/.-](\d{2})[/.-](\d{4})\b/g)].map(m => iso(+m[3], +m[2], +m[1])).filter(d => d && d <= N.somaMes(hoje.slice(0, 7), 2) + '-28').sort();
+    const ref = base.vence || cheias[cheias.length - 1] || hoje, achar = new RegExp(DIN.replace('(?!\\s*\\S)', '(?=\\s|$)'), 'g');
+    const data = /(?:^|\s)(\d{1,2})(?:[/.-](\d{2})(?:[/.-](\d{4}|\d{2}))?(?![\d,/])|\s*(?:de\s+)?(jan|fev|mar|abr|mai|jun|jul|ago|set|out|nov|dez)[a-zç]*\.?(?:\s*(?:de\s+|\/)?(\d{4}))?)(?=\s|,|$)/i;
+    let dia = null, antes = '', semSinal = 0; const out = [];
+    for (const l of ls) {
+      let t = l.t; const m = data.exec(t), mm = m && (m[2] ? +m[2] : mesDe(m[4]));
+      if (m && mm >= 1 && mm <= 12 && +m[1] >= 1 && +m[1] <= 31) { const a = m[3] || m[5], d = a ? iso(a.length === 2 ? 2000 + +a : +a, mm, +m[1]) : anoPor(+m[1], mm, ref); if (d) { dia = d; t = (t.slice(0, m.index) + ' ' + t.slice(m.index + m[0].length)).trim(); } }
+      const vs = t.match(achar), so = t.replace(achar, ' ').replace(/R\$/g, ' ').replace(/\s+/g, ' ').trim();
+      if (!vs) { if (/[a-z]{3}/i.test(so)) antes = so; continue; }
+      const desc = /[a-z]{3}/i.test(so) ? so : antes, k = lim(desc); antes = '';
+      if (!dia || desc.length < 3 || /saldo|\btotal\b|limite|vencimento|minimo|agencia|periodo|rendimento liquido/.test(k)) continue;
+      let v = num(vs[0]); if (!v) continue; const marcado = /[-−–+]|[DC]$/.test(vs[0].trim());
+      if (base.cartao) v = /^pagamento/.test(k) || (marcado && v < 0) ? Math.abs(v) : -Math.abs(v);
+      else if (!marcado) { if (/enviad|debito|pagamento|\bpagto|compra|saque|tarifa|boleto|fatura|aplicacao|juros|\biof\b/.test(k)) v = -v; else if (!/recebid|credito|deposito|salario|resgate|estorno|rendimento/.test(k)) semSinal++; }
+      out.push({ data: dia, valor: N.arred(v), desc: base.cartao && /^pagamento/.test(k) ? 'Pagamento recebido' : desc });
+    }
+    return { ...base, lancamentos: out, semSinal };
+  }
+  // Retrato do formato, sem os dados: letras viram "a", números viram "9". Só ficam palavras comuns de extrato.
+  const COMUNS = /^(data|descricao|historico|lancamentos?|valor|saldo|documento|movimentac\w*|movimento|credito|debito|entradas?|saidas?|total|fatura|vencimento|pagamento|detalhamento|transacoes|transacao|compras?|parcelas?|parcela|pix|enviado|enviada|recebido|recebida|transferencia|extrato|conta|corrente|cartao|periodo|anterior|final|inicial|dia|do|da|de|em|a|e|no|r|us|rs|jan\w*|fev\w*|mar|marco|abr|abril|mai|maio|jun|junho|jul|julho|ago|agosto|set|setembro|out|outubro|nov|novembro|dez|dezembro|segunda|terca|quarta|quinta|sexta|sabado|domingo|feira|hoje|santander|nubank|nu|itau|bradesco|inter|caixa|brasil|c6|picpay|mercado|pago)$/;
+  const retrato = (pags) => pags.slice(0, 4).map(p => `[página ${p.n}, largura ${Math.round(p.w)}]\n` + linhasDe(p.itens, -1e4, 1e4).slice(0, 70).map(l => Math.round(l.y) + ': ' + l.itens.map(i => `${Math.round(i.x)}|` + i.t.replace(/[A-Za-zÀ-ÿ]+|\d/g, w => /\d/.test(w) ? '9' : COMUNS.test(lim(w)) ? w : 'a'.repeat(Math.min(w.length, 6)))).join('  ')).join('\n')).join('\n\n');
+
   // pags: [{ n, w, itens: [{ x, y, w, t }] }]
   function interpretar(pags, hoje) {
     const ls = todas(pags), txt = lim(ls.map(l => l.t).join(' ')); let r = null;
@@ -146,7 +170,7 @@
     else if (/\btransacoes de \d{2} [a-z]{3}\b/.test(txt) && /\bnu (pagamentos|financeira)|nubank/.test(txt)) r = nubankFatura(ls);
     else if (/detalhamento da fatura/.test(txt)) r = santanderFatura(pags, ls);
     else if (/santander/.test(txt) && /movimento ?\(r\$\)/.test(txt)) r = santanderConta(ls);
-    if (!r || !r.lancamentos.length) { const g = geral(ls, hoje); if (g.lancamentos.length) { r = g; if (/santander/.test(txt)) r.banco = 'santander'; else if (/nubank|nu pagamentos/.test(txt)) r.banco = 'nubank'; } else r = r || g; }
+    if (!r || !r.lancamentos.length) { let g = geral(ls, hoje); if (!g.lancamentos.length) g = solta(ls, hoje); if (g.lancamentos.length) { r = g; if (/santander/.test(txt)) r.banco = 'santander'; else if (/nubank|nu pagamentos/.test(txt)) r.banco = 'nubank'; } else r = r || g; }
     r.lancamentos = r.lancamentos.filter(x => x.data && isFinite(x.valor) && x.valor).map(x => ({ data: x.data, valor: N.arred(x.valor), desc: x.desc.replace(/\s+/g, ' ').trim().slice(0, 160), extId: null, ...(x.parcela ? { parcela: x.parcela } : {}) }));
     return { formato: 'pdf', txt: '', ...r };
   }
@@ -167,5 +191,5 @@
     } catch (x) { if (x && x.name === 'PasswordException') { const y = new Error('senha'); y.senha = senha ? 'errada' : 'falta'; throw y; } throw x; }
     finally { tarefa.destroy(); }
   }
-  return { interpretar, abrir };
+  return { interpretar, abrir, retrato };
 });

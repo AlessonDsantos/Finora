@@ -30,3 +30,8 @@ test('outros bancos: leitura geral, sem saldo; e PDF sem texto', () => {
   assert.deepEqual(ver(r), ['2026-11-14 250 PIX RECEBIDO ANA', '2026-11-14 -50 COMPRA LOJA']); assert.equal(r.confere, null);
   assert.equal(L.interpretar([pag(1)], H).semTexto, true);
 });
+test('formatos soltos: data em linha própria, nome acima do valor, e retrato sem dados', () => {
+  const p = [pag(1, [800, [31, 'Banco Y extrato da conta']], [700, [31, 'Sexta-feira, 14 de novembro de 2026']], [680, [60, 'Pix enviado']], [668, [60, 'Joana Prado']], [667.9, [500, 'R$ 50,00']], [640, [60, 'Compra Padaria']], [628, [500, '-R$ 12,30']], [600, [31, 'Saldo do dia'], [500, 'R$ 900,00']])];
+  assert.deepEqual(ver(L.interpretar(p, H)), ['2026-11-14 50 Joana Prado', '2026-11-14 -12.3 Compra Padaria']);
+  const r = L.retrato(p); assert.doesNotMatch(r, /Joana|Prado|Padaria|50,00|12,30/); assert.match(r, /Pix enviado/); assert.match(r, /R\$ 99,99/);
+});

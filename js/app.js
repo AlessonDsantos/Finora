@@ -406,7 +406,7 @@
     if (!r.lancamentos.length) return abrir('Nenhum lançamento encontrado', '<p>O arquivo foi lido, mas não tem lançamentos com data e valor. Confira se o período escolhido no banco não está vazio.</p>');
     formImportar();
   }
-  let pdfEspera = null; // PDF com senha: fica só na memória, até a pessoa digitar
+  let retratoPDF = '', pdfEspera = null; // PDF com senha: fica só na memória, até a pessoa digitar
   async function lerPDF(nome, bytes, senha) {
     const mostra = (...a) => { abrir(...a); return false; }; // false: não fecha a janela que acabou de abrir
     let pags; if (!senha) recado('Lendo o PDF…');
@@ -418,8 +418,8 @@
     }
     pdfEspera = null; const r = LeitorPDF.interpretar(pags, hoje);
     if (r.semTexto) return mostra('Este PDF é uma imagem', '<p>Ele foi escaneado ou é uma foto, então não há texto para ler. Baixe o PDF original no app ou site do banco, ou exporte em OFX ou CSV.</p>');
-    pendenteImp = { nome, ...r };
-    if (!r.lancamentos.length) return mostra('Nenhum lançamento encontrado', '<p>Abri o PDF, mas não encontrei linhas com data e valor. O formato deste banco pode ser diferente do que o app conhece.</p><p>Exporte em OFX ou CSV, se o banco oferecer.</p>');
+    pendenteImp = { nome, ...r }; retratoPDF = LeitorPDF.retrato(pags);
+    if (!r.lancamentos.length) return mostra('Não reconheci este formato', `<p>Abri o PDF, mas não consegui separar data, nome e valor. Se o banco oferecer OFX ou CSV, use um deles.</p><p>Para o app aprender este formato, copie o modelo abaixo e envie para quem cuida do Finora. <b>Letras viram “a” e números viram “9”</b>, então nomes, valores e documentos não aparecem.</p><textarea class="retrato" readonly aria-label="Modelo do arquivo, sem os seus dados">${e(retratoPDF)}</textarea><div class="linha-bt"><button type="button" class="bt forte" data-acao="copiar-retrato">Copiar modelo</button></div>`);
     formImportar(); return false;
   }
   function enviarSenhaPDF(f) { if (!pdfEspera) return 'Escolha o arquivo de novo.'; return lerPDF(pdfEspera.nome, pdfEspera.bytes, f.get('senha').trim()); }
@@ -430,6 +430,7 @@
     else if (c) partes.push(`<p class="aviso"><b>A soma não bate com o PDF.</b> Li ${R(c.lido)} e o arquivo mostra ${R(c.dito)}. ${p.cartao ? 'Pode ser saldo de uma fatura anterior ou um lançamento que não consegui ler.' : 'Pode faltar algum lançamento.'} Confira a lista antes de importar.</p>`);
     else partes.push('<p class="aviso"><b>Não deu para conferir a soma deste PDF.</b> Compare a lista com o arquivo antes de importar.</p>');
     if (p.semSinal) partes.push(`<p class="aviso">${p.semSinal} ${p.semSinal > 1 ? 'lançamentos não dizem' : 'lançamento não diz'} se é entrada ou gasto, e ${p.semSinal > 1 ? 'ficaram' : 'ficou'} como entrada.</p>`);
+    if (!c || !c.ok) partes.push('<p class="fraca pequena">A lista saiu errada? <button type="button" class="texto" data-acao="copiar-retrato">Copiar o modelo do arquivo</button>, sem os seus dados, para ajustar a leitura.</p>');
     return partes.join('');
   }
   function formMapa() {
@@ -613,6 +614,7 @@
     'mais-linhas'() { ui.limite += 150; $('#lista').innerHTML = listaTx(); },
     analise: verAnalise,
     limitar(b) { const c = b.dataset.cat, v = +b.dataset.valor; S.limites[c] = v; salvarGeral(); recado(`Limite de ${N.categoria(S, c).nome}: ${R(v)} por mês.`); b.outerHTML = `<span class="bom"><b>Limite de ${R(v)} criado.</b></span>`; desenhar(); $('#janela').addEventListener('close', () => setTimeout(() => convidarAvisos(true).catch(x => console.warn(x.message))), { once: true }); },
+    async 'copiar-retrato'(b) { try { await navigator.clipboard.writeText(retratoPDF); b.textContent = 'Copiado'; } catch (x) { const c = $('.retrato'); if (!c) return recado('Não consegui copiar neste navegador.'); c.focus(); c.select(); b.textContent = 'Selecionado: copie'; } },
     'ver-cat-analise'(b) { fechar(); ui.mes = hoje.slice(0, 7); ACOES['ver-cat'](b); },
     novo: formNovo, fechar, limites: formLimites, renda: formRenda, conectar: formConectar,
     chaves(b) { formChaves(S.titulares.find(t => t.id === b.dataset.id)); },
