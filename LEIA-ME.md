@@ -69,6 +69,14 @@ Quem administra o Firebase consegue ver os lançamentos de todos os usuários pe
 - As respostas ficam em `baixas`, dentro de `dados/geral`. Apagar o gasto criado faz a conta voltar a ser cobrada.
 - Com banco conectado, contas mensais vêm com a pergunta desligada, porque o pagamento aparece sozinho.
 
+## "Posso comprar?" e resumo da semana
+
+- "Posso comprar?" usa a renda, as contas, parcelas e assinaturas já conhecidas e a média do dia a dia de até 3 meses completos. Mostra a sobra mês a mês, o melhor mês nos próximos 12 e quando daria para pagar à vista.
+- O resumo sai aos domingos por notificação, sem valores; os números aparecem ao abrir. Dá para desligar em Ajustes.
+- Compras tem quatro categorias (online, roupas e beleza, casa e eletrônicos, outras). O limite "Todas as compras" soma as quatro.
+- Assinaturas cobradas entram sozinhas em Compromissos e saem depois de 70 dias sem cobrança. "Não é assinatura" impede que voltem.
+- Pix para alguém da casa é reconhecido pelo nome inteiro, cortado no fim ou com o meio abreviado.
+
 ## Importar em PDF
 
 - `js/pdf.js` lê o PDF no próprio aparelho, com a biblioteca PDF.js (`vendor/pdf.min.mjs`, licença Apache 2.0), carregada só na primeira vez que alguém importa um PDF. O arquivo e a senha dele não são enviados nem guardados.

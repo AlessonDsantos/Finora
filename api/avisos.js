@@ -84,11 +84,17 @@ function cobrancas(l, hoje) {
   if (l.length > 4) m.push({ titulo: `E mais ${l.length - 4} para conferir`, texto: 'Abra o Finora para dizer se já pagou.' });
   return m;
 }
+const domingo = (d) => new Date(d + 'T12:00:00Z').getUTCDay() === 0;
+function semanal(S, hoje) { // sem valores: os números aparecem ao abrir
+  const s = N.resumoSemana(S, hoje); if (!s.gasto && !s.anterior) return null;
+  const u = Math.round(s.usoTeto * 100), t = !s.teto ? '' : s.usoTeto >= 1 ? 'Você passou do teto do mês. ' : s.usoTeto > s.parteMes + 0.05 ? `Você já usou ${u}% do teto, mais rápido que o mês. ` : `Você usou ${u}% do teto e está no ritmo. `;
+  return { titulo: 'Sua semana no Finora', texto: t + (s.top ? `O que mais pesou: ${s.top.nome}. ` : '') + 'Toque para ver quanto dá para gastar.', semana: true };
+}
 async function verificar(p, hoje) {
-  const mes = hoje.slice(0, 7), d = await carregar(p.uid); if (!d || !(N.limitesDoMes(d.S, mes).length || N.perguntas(d.S, hoje).length)) return 0;
+  const mes = hoje.slice(0, 7), d = await carregar(p.uid); if (!d) return 0; const resumir = domingo(hoje) && !d.S.config.semResumo && d.vistos.semana !== hoje; if (!(resumir || N.limitesDoMes(d.S, mes).length || N.perguntas(d.S, hoje).length)) return 0;
   await atualizar(p.uid, d.S);
-  const a = N.alertasNovos(d.S, mes, d.vistos), q = N.novasPerguntas(d.S, hoje, d.vistos), msgs = cobrancas(q.novas, hoje); if (a.novos.length) msgs.unshift(mensagem(a.novos)); if (!msgs.length) return 0;
-  a.vistos.contas = q.contas;
+  const a = N.alertasNovos(d.S, mes, d.vistos), q = N.novasPerguntas(d.S, hoje, d.vistos), msgs = cobrancas(q.novas, hoje); if (a.novos.length) msgs.unshift(mensagem(a.novos)); const sem = resumir && semanal(d.S, hoje); if (sem) msgs.push(sem); if (!msgs.length) return 0;
+  a.vistos.contas = q.contas; a.vistos.semana = sem ? hoje : d.vistos.semana;
   let ok = 0;
   for (const { id, sub } of p.subs) {
     try { for (const m of msgs) { await enviar(sub, m); ok++; } } catch (e) {
@@ -130,4 +136,4 @@ module.exports = async (req, res) => {
     res.status(e.status || 500).json({ erro: e instanceof Erro ? e.message : 'Falha inesperada no servidor.' });
   }
 };
-module.exports._teste = { trocar: (w) => { webpush = w; }, subValida, vapid, mensagem, cobrancas };
+module.exports._teste = { trocar: (w) => { webpush = w; }, subValida, vapid, mensagem, cobrancas, semanal, domingo };

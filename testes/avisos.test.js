@@ -51,3 +51,8 @@ test('no dia da conta, pergunta se já pagou, uma vez por dia, sem o valor', asy
   assert.equal((await get(OK)).j.enviados, 0);
   const l = Array.from({ length: 6 }, (_, i) => ({ k: 'c:' + i, nome: 'C' + i, quando: hoje })); assert.equal(api._teste.cobrancas(l, hoje).length, 5);
 });
+test('resumo só no domingo, sem valores', () => {
+  const { semanal, domingo } = api._teste; assert.ok(domingo('2026-12-20') && !domingo('2026-12-21'));
+  const S = { contas: [{ id: 'b', tipo: 'banco' }], config: { teto: 1000, renda: 2000 }, titulares: [], tx: [{ id: '1', conta: 'b', data: '2026-12-15', desc: 'IFOOD', valor: -300, categoria: 'delivery' }] };
+  const m = semanal(S, '2026-12-20'); assert.match(m.texto, /30% do teto e está no ritmo.*Delivery/); assert.ok(!/R\$|300/.test(m.texto)); assert.equal(semanal({ ...S, tx: [] }, '2026-12-20'), null);
+});

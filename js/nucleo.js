@@ -18,7 +18,10 @@
     { id: 'delivery', nome: 'Delivery', grupo: 'dia' },
     { id: 'restaurante', nome: 'Restaurantes e lanches', grupo: 'dia' },
     { id: 'transporte', nome: 'Transporte e combustível', grupo: 'dia' },
-    { id: 'compras', nome: 'Compras', grupo: 'dia' },
+    { id: 'online', nome: 'Compras online', grupo: 'dia' },
+    { id: 'roupas', nome: 'Roupas e beleza', grupo: 'dia' },
+    { id: 'casa', nome: 'Casa e eletrônicos', grupo: 'dia' },
+    { id: 'compras', nome: 'Outras compras', grupo: 'dia' },
     { id: 'saude', nome: 'Saúde e farmácia', grupo: 'dia' },
     { id: 'educacao', nome: 'Educação', grupo: 'dia' },
     { id: 'lazer', nome: 'Lazer e jogos', grupo: 'dia' },
@@ -132,7 +135,10 @@
     ['educacao', /ESCOLA|FACULDADE|UNIVERS|CURSO|UDEMY|ALURA|LIVRARIA|HOTMART|COLEGIO/],
     ['restaurante', /RESTAUR|LANCH|BURGER|MC ?DONALD|MCDONALD|ARCOS DOURADOS|BOB ?S\b|PIZZ|PADARIA|PANIF|CAFE|CAFETERIA|SUSHI|CHURRASC|BAR\b|SORVET|ACAI|SUBWAY|HABIB|CONFEITARIA|DOCERIA|ESFIHA|PASTEL/],
     ['lazer', /CINEMA|CINEMARK|INGRESSO|STEAM|PLAYSTATION|NINTENDO|CIPSOFT|TIBIA|EPIC GAMES|RIOT|SHOW\b|TEATRO|PARQUE|HOTEL|AIRBNB|BOOKING|DECOLAR|LATAM|GOL LINHAS|AZUL LINHAS/],
-    ['compras', /AMAZON|MERCADO ?LIVRE|MERCADOLIVRE|SHOPEE|SHEIN|ALIEXPRESS|MAGALU|MAGAZINE|CASAS BAHIA|AMERICANAS|RENNER|RIACHUELO|C ?& ?A|KABUM|LEROY|HAVAN|ZARA|CENTAURO|NETSHOES|DAISO|TEMU|LOJA|PONTO FRIO|FAST ?SHOP/],
+    ['online', /AMAZON|MERCADO ?LIVRE|MERCADOLIVRE|SHOPEE|SHEIN|ALIEXPRESS|\bTEMU\b/],
+    ['roupas', /RENNER|RIACHUELO|\bC ?& ?A\b|\bZARA\b|CENTAURO|NETSHOES|MARISA|HERING|PERNAMBUCANAS|CALCADO|SAPATARIA|BOTICARIO|SEPHORA|COSMETIC|BARBEARIA|BARBER|CABELEIREIR|SALAO DE BELEZA|MANICURE/],
+    ['casa', /MAGALU|MAGAZINE|CASAS BAHIA|KABUM|LEROY|HAVAN|PONTO FRIO|FAST ?SHOP|TELHANORTE|CAMICADO|TOK ?& ?STOK|\bMOVEIS\b|ELETRO/],
+    ['compras', /AMERICANAS|DAISO|LOJA/],
     ['doacoes', /DIZIMO|DOACAO|IGREJA|OFERTA/],
     ['saque', /SAQUE/]
   ];
@@ -144,26 +150,47 @@
     [/rent|housing/i, 'moradia'], [/electricity|water|utilities|telecom|internet|mobile/i, 'contas'],
     [/loan|financing/i, 'emprestimo'], [/insurance|tax(es)?$/i, 'seguros'], [/education|school|university|bookstore/i, 'educacao'],
     [/interest|bank fees|account fees|credit card fees/i, 'tarifas'], [/donation/i, 'doacoes'], [/cash|atm/i, 'saque'],
-    [/shopping|clothing|electronics|houseware|online/i, 'compras'], [/leisure|travel|hotel|gaming|ticket|entertainment/i, 'lazer']
+    [/online/i, 'online'], [/clothing/i, 'roupas'], [/electronics|houseware/i, 'casa'], [/shopping/i, 'compras'], [/leisure|travel|hotel|gaming|ticket|entertainment/i, 'lazer']
   ];
 
   // Mercado Livre, Mercado Pago e Mercado Bitcoin não são supermercado, nem quando o banco corta o nome
   const LIVRE = /\bMERCADO[ *]*L(I(V(RE?)?)?)?(?![A-Z])|MERCADO[ *]*LIVRE|\bMELI\b/, PAGO = /\bMERCADO[ *]*P(A(GO?)?)?(?![A-Z])|MERCADO[ *]*PAGO|\bMERC ?PAGO|MERCADO[ *]*BITCOIN/g;
+  // O nome de uma pessoa da casa no extrato: inteiro, cortado pelo banco no fim ("GONZALES CANA") ou com o meio abreviado ("ALESSON D SANTOS")
+  const grande = (s) => semAcento(s || '').toUpperCase().replace(/\s+/g, ' ').trim();
+  function casaNome(k, n) {
+    const p = n.split(' '); if (p.length < 2) return false;
+    if (k.includes(n)) return true;
+    if (p.length < 3) return false;
+    const meio = p.slice(1, -1).map(x => `(?: ${x[0].replace(/\W/g, '')})?`).join('');
+    const m = new RegExp(`\\b${p[0].replace(/\W/g, '')}(${meio}) ${p[p.length - 1].replace(/\W/g, '')}\\b`).exec(k); if (m && m[1]) return true;
+    const ini = p[0] + ' ' + p[1];
+    for (let i = k.indexOf(ini); i >= 0; i = k.indexOf(ini, i + 1)) {
+      let j = 0; while (j < n.length && k[i + j] === n[j]) j++;
+      const trecho = n.slice(0, j).trimEnd(), resto = k.slice(i + trecho.length);
+      if (trecho.length > ini.length && !/^[A-Z]/.test(resto) && !/^ [A-Z]{2}/.test(resto)) return true; // se continua com outro sobrenome, é outra pessoa
+    }
+    return false;
+  }
+  const nomesSoltos = (S) => grande(S.config && S.config.nome).split(/[,;]/).map(n => n.trim()).filter(Boolean);
+  function nomesDaPessoa(S, t) { // o nome dela, os que ela confirmou em um Pix e o nome completo escrito em Ajustes
+    const eu = grande(t.nome), l = eu.split(' ').filter(x => x.length > 2);
+    return [eu, ...(t.nomes || []).map(grande), ...nomesSoltos(S).filter(n => l.length && l.every(x => n.split(' ').includes(x)) && (l.length > 1 || (S.titulares || []).filter(o => n.split(' ').includes(grande(o.nome).split(' ')[0])).length === 1))];
+  }
   function classificar(S, tx, conta) {
     const k = semAcento(tx.desc).toUpperCase(), ch = chave(tx.desc);
     const cartao = conta && conta.tipo === 'cartao';
     const regra = (S.regras || []).filter(r => { const k = r.chave && chave(r.chave); return k && (ch === k || (k.length >= 4 && ch.includes(k))); })
       .sort((a, b) => b.chave.length - a.chave.length)[0];
     if (regra) return regra.categoria;
-    const nomes = semAcento([S.config && S.config.nome].concat((S.titulares || []).map(t => t.nome)).filter(Boolean).join(',')).toUpperCase().split(/[,;]/).map(n => n.replace(/\s+/g, ' ').trim());
-    if (!cartao && nomes.some(n => n.split(' ').length >= 2 && k.includes(n))) return 'transferencia';
+    const nomes = nomesSoltos(S).concat((S.titulares || []).flatMap(t => [grande(t.nome), ...(t.nomes || []).map(grande)]));
+    if (!cartao && nomes.some(n => casaNome(k, n))) return 'transferencia';
     if (tx.catBanco) {
       const c = DO_PLUGGY.find(x => x[0].test(tx.catBanco));
       if (c && ['fatura', 'transferencia', 'salario'].includes(c[1]) && !(cartao && c[1] !== 'fatura')) return c[1];
     }
     const semPago = k.replace(PAGO, ' '), naoFeira = LIVRE.test(k) || (semPago !== k && !/MERCAD|SUPERM|ATACAD|ACOUGUE|HORTIFRUTI/.test(semPago));
     for (const [id, re] of PALAVRAS) {
-      if (id === 'mercado' ? naoFeira || !re.test(semPago) : !(re.test(k) || (id === 'compras' && LIVRE.test(k)))) continue;
+      if (id === 'mercado' ? naoFeira || !re.test(semPago) : !(re.test(k) || (id === 'online' && LIVRE.test(k)))) continue;
       if (tx.valor > 0 && !['fatura', 'guardado', 'estorno'].includes(id)) continue;
       if (id === 'fatura' && /PAGAMENTO RECEBIDO|INCLUSAO|ANTECIPADO/.test(k) && !cartao) continue;
       if (id === 'fatura' && cartao && tx.valor < 0) continue;
@@ -359,8 +386,8 @@
     const V = { ...S, todasTx: S.tx, pessoa: pid, contas: S.contas.filter(c => dono.get(c.id) === pid), tx: S.tx.filter(t => dono.get(t.conta) === pid), limites: {}, config: { ...S.config, renda: +eu.renda || 0 }, entre: new Map() };
     const transf = S.tx.filter(t => t.categoria === 'transferencia' && !t.ignorar), usados = new Set(), minhas = transf.filter(t => dono.get(t.conta) === pid);
     const parDe = (t, serve) => transf.find(x => x !== t && !usados.has(x) && x.conta !== t.conta && serve(dono.get(x.conta)) && Math.abs(x.valor + t.valor) < 0.005 && difDias(x.data, t.data) <= 1);
-    const nomeDe = (p) => semAcento(p.nome).toUpperCase().replace(/\s+/g, ' ').trim(), outros = S.titulares.filter(p => p.id !== pid && nomeDe(p).includes(' '));
-    const citado = (t) => { const k = semAcento(t.desc).toUpperCase(), p = outros.find(p => k.includes(nomeDe(p))); return p && p.id; };
+    const outros = S.titulares.filter(p => p.id !== pid).map(p => ({ id: p.id, nomes: nomesDaPessoa(S, p) }));
+    const citado = (t) => { const k = semAcento(t.desc).toUpperCase(), p = outros.find(p => p.nomes.some(n => casaNome(k, n))); return p && p.id; };
     const faltam = [];
     for (const t of minhas) { // primeiro, entre as contas da própria pessoa
       if (usados.has(t)) continue;
@@ -478,7 +505,7 @@
 
   // ---------- Recorrentes ----------
   // Compra repetida nestas categorias é hábito, não conta fixa
-  const HABITO = ['mercado', 'delivery', 'restaurante', 'transporte', 'compras', 'saque', 'tarifas', 'estorno'];
+  const HABITO = ['mercado', 'delivery', 'restaurante', 'transporte', 'compras', 'online', 'roupas', 'casa', 'saque', 'tarifas', 'estorno'];
   function sugerirRecorrentes(S, hoje) {
     const ix = indice(S), mapa = new Map(), mesHoje = hoje.slice(0, 7);
     for (const t of S.tx) {
@@ -544,12 +571,13 @@
 
   // ---------- Limites, teto e reserva ----------
   const PERTO = 0.8; // avisa a partir de 80%
+  const COMPRAS = ['online', 'roupas', 'casa', 'compras']; // o limite de "Compras" vale para as quatro juntas
   function limitesDoMes(S, mes) {
     const r = resumo(S, mes), teto = +(S.config && S.config.teto) || 0, l = [];
     const item = (id, nome, gasto, limite) => l.push({ id, nome, gasto: arred(Math.max(0, gasto)), limite, uso: Math.max(0, gasto) / limite, nivel: gasto >= limite ? 100 : gasto >= limite * PERTO ? 80 : 0 });
     if (teto > 0) item('teto', 'Teto geral', r.saiu, teto);
-    const cats = Object.entries(S.limites || {}).filter(x => +x[1] > 0).map(([c, v]) => [c, +v, r.categorias[c] || 0]).sort((a, b) => b[2] / b[1] - a[2] / a[1]);
-    for (const [c, v, g] of cats) item('cat:' + c, categoria(S, c).nome, g, v);
+    const cats = Object.entries(S.limites || {}).filter(x => +x[1] > 0).map(([c, v]) => [c, +v, c === 'compras' ? soma(COMPRAS, k => r.categorias[k] || 0) : r.categorias[c] || 0]).sort((a, b) => b[2] / b[1] - a[2] / a[1]);
+    for (const [c, v, g] of cats) item('cat:' + c, c === 'compras' ? 'Todas as compras' : categoria(S, c).nome, g, v);
     return l;
   }
   // Só o que subiu de nível desde o último aviso. "vistos" = { mes, niveis: { id: 80 | 100 } }
@@ -631,7 +659,53 @@
     const renda = Math.max(r.entrou, prev), falta = soma(aVencer(S, hoje), x => x.valor);
     const valor = arred(renda + r.recebido - r.enviado - r.saiu - Math.max(0, r.guardado) - falta);
     const dias = diasNoMes(mes) - +hoje.slice(8) + 1;
-    return { valor, porDia: arred(Math.max(0, valor) / dias), dias, renda, falta, temRenda: renda > 0 };
+    const aindaEntra = arred(Math.max(0, renda - r.entrou)); // parte da renda que ainda não caiu na conta
+    return { valor, porDia: arred(Math.max(0, valor) / dias), dias, renda, falta, temRenda: renda > 0, saiu: r.saiu, guardado: Math.max(0, r.guardado), trocas: arred(r.recebido - r.enviado), entrou: r.entrou, aindaEntra, garantido: arred(valor - aindaEntra) };
+  }
+  // ---------- Posso comprar? ----------
+  function diaADia(S, hoje) { // gasto típico do dia a dia em um mês
+    const mes = hoje.slice(0, 7), primeiro = S.tx.reduce((m, t) => t.data < m ? t.data : m, '9999');
+    const l = [1, 2, 3].map(i => somaMes(mes, -i)).filter(m => primeiro <= m + '-07').map(m => resumo(S, m).grupos.dia).filter(v => v > 0);
+    return l.length ? { valor: arred(soma(l) / l.length), meses: l.length } : { valor: arred(Math.max(0, resumo(S, mes).grupos.dia) / +hoje.slice(8) * diasNoMes(mes)), meses: 0 };
+  }
+  function simularCompra(S, hoje, o) {
+    const mes = hoje.slice(0, 7), vezes = Math.max(1, +o.vezes || 1), valor = arred(o.valor), parcela = arred(valor / vezes), p = podeGastar(S, hoje), dia = diaADia(S, hoje), f = futuro(S, hoje, 13 + vezes);
+    const renda = f[0].renda || p.renda; if (!(renda > 0)) return { semRenda: true };
+    const serie = [{ mes, sobra: arred(p.valor - Math.max(0, dia.valor - resumo(S, mes).grupos.dia)) }, ...f.map(x => ({ mes: x.mes, sobra: arred(renda - x.total - dia.valor) }))];
+    const c = S.contas.find(x => x.id === o.conta && x.tipo === 'cartao'), atraso = c ? Math.max(0, difMes(mes, mesDaFatura(hoje, c))) : 0, folga = renda * 0.05;
+    const ver = (i) => { const l = serie.slice(i, i + vezes).map(x => ({ ...x, com: arred(x.sobra - parcela) })), pior = l.reduce((a, b) => b.com < a.com ? b : a); return { meses: l, pior, nivel: pior.com < 0 ? 'nao' : pior.com < folga ? 'aperta' : 'cabe' }; };
+    const opcoes = []; for (let i = atraso; i <= atraso + 12; i++) opcoes.push({ compra: somaMes(mes, i - atraso), primeira: serie[i].mes, ...ver(i) });
+    const agora = opcoes[0], max = Math.max(...opcoes.map(x => x.pior.com)), melhor = opcoes.find(x => x.pior.com >= max - Math.max(20, renda * 0.02)), cabe = opcoes.find(x => x.nivel === 'cabe') || null;
+    const acabam = parcelamentos(S, hoje).filter(g => g.fim >= agora.primeira && g.fim < melhor.primeira).map(g => ({ nome: g.nome, valor: g.valor, fim: g.fim }));
+    let junto = 0, aVista = null; for (const x of serie) { junto += Math.max(0, x.sobra); if (junto >= valor) { aVista = x.mes; break; } }
+    const teto = !S.pessoa && +(S.config && S.config.teto) || 0, passaTeto = teto > 0 ? agora.meses.filter(x => renda - x.sobra + parcela > teto).map(x => x.mes) : [];
+    return { parcela, vezes, valor, renda, dia, agora, melhor, cabe, acabam, aVista, teto, passaTeto, jaNegativo: agora.meses.some(x => x.sobra < 0), aindaEntra: p.aindaEntra };
+  }
+  // ---------- Resumo da semana ----------
+  function resumoSemana(S, hoje) { // de domingo a sábado que passou, e o que dá para gastar nos próximos 7 dias
+    const ix = indice(S), ini = somaDias(hoje, -7), antes = somaDias(hoje, -14), mes = hoje.slice(0, 7), cat = {}; let gasto = 0, anterior = 0;
+    for (const t of S.tx) {
+      if (t.data < antes || t.data >= hoje) continue; const p = papel(S, t, ix); if (p.tipo !== 'gasto' || p.grupo !== 'dia' || p.semDetalhe) continue;
+      if (t.data >= ini) { gasto -= t.valor; cat[t.categoria] = (cat[t.categoria] || 0) - t.valor; } else anterior -= t.valor;
+    }
+    const p = podeGastar(S, hoje), r = resumo(S, mes), teto = +(S.config && S.config.teto) || 0, top = Object.entries(cat).filter(x => x[1] > 0).sort((a, b) => b[1] - a[1])[0];
+    const livre = Math.max(0, Math.min(p.temRenda ? p.valor : Infinity, teto ? teto - r.saiu - p.falta : Infinity)), dias = Math.min(7, p.dias);
+    return { gasto: arred(gasto), anterior: arred(anterior), top: top ? { id: top[0], nome: ix.cats.get(top[0]).nome, valor: arred(top[1]) } : null, teto, usoTeto: teto ? r.saiu / teto : 0, parteMes: +hoje.slice(8) / diasNoMes(mes), livre: isFinite(livre) ? arred(livre) : null, ate: somaDias(hoje, dias - 1), semana: isFinite(livre) ? arred(livre / p.dias * dias) : null, aindaEntra: p.aindaEntra, ini, fim: somaDias(hoje, -1) };
+  }
+  // ---------- Assinaturas que já estão sendo cobradas ----------
+  function acharAssinaturas(S, hoje) { // entram sozinhas em Compromissos e saem se a cobrança parar
+    const lim45 = somaDias(hoje, -45), lim70 = somaDias(hoje, -70), mapa = new Map(), nao = new Set((S.naoRecorrentes || []).map(n => chave(n))); let mudou = false;
+    const recs = S.recorrentes = S.recorrentes || [];
+    for (const t of S.tx) {
+      if (t.valor >= 0 || t.ignorar || t.categoria !== 'assinaturas' || t.data > hoje || t.data < lim70 || (t.parcela && t.parcela.total > 1)) continue;
+      const k = chave(t.desc); if (k.length < 3 || nao.has(k)) continue;
+      const r = recorrenteDe(S, t);
+      if (r) { if (r.auto && t.data > (r.ult || '')) { r.ult = t.data; if (r.valor !== -t.valor) r.valor = -t.valor; mudou = true; } continue; }
+      const d = donoDaConta(S, t.conta) || '', g = d + '|' + k, a = mapa.get(g); if (t.data >= lim45 && (!a || t.data > a.t.data)) mapa.set(g, { t, k, d });
+    }
+    for (const { t, k, d } of mapa.values()) { recs.push({ id: novoId(), nome: titulo(nomeLimpo(t)), valor: -t.valor, dia: +t.data.slice(8), tipo: 'assinaturas', chave: k, auto: true, ult: t.data, criado: hoje, perguntar: false, ...(d ? { titular: d } : {}) }); mudou = true; }
+    const antes = recs.length; S.recorrentes = recs.filter(r => !(r.auto && r.ult && r.ult < lim70));
+    return mudou || S.recorrentes.length !== antes;
   }
   function futuro(S, hoje, n) {
     const ps = parcelamentos(S, hoje), recs = (S.recorrentes || []).filter(r => !r.inativo), mes = hoje.slice(0, 7);
@@ -702,7 +776,7 @@
         const p = papel(S, t, ix); if (p.tipo !== 'gasto') continue;
         if ((ix.ct.get(t.conta) || {}).tipo === 'cartao' && p.grupo !== 'parcelas') o.cartao -= t.valor;
         if (p.grupo !== 'dia' || p.semDetalhe) continue;
-        const c = o.cat[t.categoria] || (o.cat[t.categoria] = { valor: 0, vezes: 0 }); c.valor -= t.valor; if (t.valor < 0) c.vezes++;
+        const id = COMPRAS.includes(t.categoria) ? 'compras' : t.categoria, c = o.cat[id] || (o.cat[id] = { valor: 0, vezes: 0, de: {} }); c.valor -= t.valor; c.de[t.categoria] = (c.de[t.categoria] || 0) - t.valor; if (t.valor < 0) c.vezes++;
       }
       return o;
     };
@@ -720,7 +794,8 @@
       if (!economia && sobe < 30) continue;
       const comp = !y ? '' : Math.abs(sobe) < 10 ? `, quase o mesmo que em ${nomeAnt} até o dia ${dia}` : `, ${R0(Math.abs(sobe))} a ${sobe > 0 ? 'mais' : 'menos'} que em ${nomeAnt} até o dia ${dia}`;
       const txt = `Já foram ${R0(x.valor)}${k.um ? ` em ${x.vezes} ${x.vezes > 1 ? k.vs : k.um}` : ''}${comp}.${resto >= 10 ? ` ${z ? `Se o fim do mês for como o de ${nomeAnt}` : 'No ritmo de agora'}, fecha em ${R0(fecha)}.` : ''}${acao}`;
-      dicas.push({ id, cat: id, nome: ix.cats.get(id).nome, economia, sobe, txt, como: k.como, limite: economia ? Math.ceil(((a.r.categorias[id] || 0) + resto - economia) / 10) * 10 : 0 });
+      const gasto = id === 'compras' ? soma(COMPRAS, c => a.r.categorias[c] || 0) : a.r.categorias[id] || 0;
+      dicas.push({ id, cat: Object.entries(x.de).sort((p, q) => q[1] - p[1])[0][0], nome: id === 'compras' ? 'Compras' : ix.cats.get(id).nome, economia, sobe, txt, como: k.como, limite: economia ? Math.ceil((gasto + resto - economia) / 10) * 10 : 0 });
     }
     dicas.sort((p, q) => q.economia - p.economia || q.sobe - p.sobe);
     const total = soma(dicas, d => d.economia), renda = Math.max(a.r.entrou, rendaPrevista(S, mes)), parc = a.r.grupos.parcelas;
@@ -770,6 +845,6 @@
   return {
     composicao, limitesDoMes, alertasNovos, reserva, informarReserva, primeiroNome, donoDaConta, visao, CATEGORIAS, GRUPOS, categoriasDe, categoria, arred, soma, somaMes, difMes, diasNoMes, novoId, chave, numero, data, ehData, semAcento, lerParcela, classificar,
     marcarTransferencias, mesDaFatura, textoDe, lerOFX, lerCSV, faturaInvertida, prepararImportacao, conciliar, indice, mesDe, papel, recorrenteDe, resumo,
-    parcelamentos, parcelasNoMes, nomeLimpo, titulo, sugerirRecorrentes, aumentos, rendaPrevista, aVencer, agenda, perguntas, novasPerguntas, registrarPagamento, limparBaixas, soManual, somaDias, podeGastar, futuro, diagnostico, analise, nomeMes, aplicarPluggy
+    parcelamentos, parcelasNoMes, nomeLimpo, titulo, sugerirRecorrentes, aumentos, rendaPrevista, diaADia, simularCompra, resumoSemana, acharAssinaturas, casaNome, COMPRAS, aVencer, agenda, perguntas, novasPerguntas, registrarPagamento, limparBaixas, soManual, somaDias, podeGastar, futuro, diagnostico, analise, nomeMes, aplicarPluggy
   };
 });

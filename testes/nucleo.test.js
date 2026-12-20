@@ -153,7 +153,7 @@ test('análise: não sugere cortar saúde nem doação, e transferência não co
 });
 test('Mercado: só supermercado; Livre, Pago e Bitcoin ficam fora mesmo com nome cortado', () => {
   const c = (d, b) => N.classificar(base({}), { desc: d, valor: -10, catBanco: b }, { id: 'c', tipo: 'cartao' });
-  for (const d of ['MERCADOLIVRE*LOJA', 'MERCADO LIVRE', 'MERCADOLIVR', 'MERCADOLI', 'MERCADO L', 'MERCADO*LIVRE', 'MP *MERCADOLIVRE']) assert.equal(c(d, 'Groceries'), 'compras', d);
+  for (const d of ['MERCADOLIVRE*LOJA', 'MERCADO LIVRE', 'MERCADOLIVR', 'MERCADOLI', 'MERCADO L', 'MERCADO*LIVRE', 'MP *MERCADOLIVRE']) assert.equal(c(d, 'Groceries'), 'online', d);
   for (const d of ['MERCADO PAGO', 'MERCADOPAG', 'MERCADO P', 'MERCPAGO', 'MERCADO BITCOIN', 'MERCADOPAGO*JOAO']) assert.notEqual(c(d, 'Groceries'), 'mercado', d);
   for (const d of ['SUPERMERCADO BOM', 'MERCADO LIMA', 'MERCADO PAO QUENTE', 'ATACADAO', 'ACOUGUE DO ZE', 'HORTIFRUTI X', 'MERCADOPAGO*SUPERMERCADO BOM', 'MERCADO DO JOSE']) assert.equal(c(d), 'mercado', d);
   assert.equal(c('MERCADOPAGO*PADARIA REAL'), 'restaurante');
@@ -178,4 +178,34 @@ test('conta a pagar some quando o banco já trouxe, e parcela à mão dá baixa 
   const a = N.perguntas(S, '2026-12-19'); assert.deepEqual(a.map(x => [x.k, x.n]), [['p:p:2026-12', 2]]);
   const t = N.registrarPagamento(S, a[0], { data: '2026-12-19', valor: 100, conta: 'b' }); assert.deepEqual(t.parcela, { n: 2, total: 3 });
   assert.equal(N.perguntas(S, '2026-12-19').length, 0); assert.deepEqual(N.perguntas(S, '2027-01-10').map(x => x.n), [3]); assert.equal(N.resumo(S, '2026-12').grupos.parcelas, 100);
+});
+test('nome da casa: inteiro, cortado ou abreviado; sobrenome diferente é outra pessoa', () => {
+  const n = 'MARIA KAREN GONZALES CANAMERO', a = 'ALESSON DIAS SANTOS', s = (k, x) => N.casaNome(k, x);
+  for (const k of ['PIX ENVIADO MARIA KAREN GONZALES CANA', 'PIX ENVIADO MARIA KAREN GONZALES CANA 06/11', 'PIX MARIA KAREN GONZALES', 'PIX MARIA KAREN GONZALES CANAMERO - NU', 'PIX MARIA K G CANAMERO']) assert.ok(s(k, n), k);
+  for (const k of ['PIX ALESSON D SANTOS', 'PIX ALESSON DIAS SAN']) assert.ok(s(k, a), k);
+  for (const k of ['PIX MARIA KAREN', 'PIX MARIA KAREN SOUZA', 'PIX MARIA KAREN GONZALES LIMA', 'PIX MARIA', 'PIX VITOR DIAS']) assert.ok(!s(k, n), k);
+  for (const k of ['PIX ALESSON DIAS COSTA', 'PIX ALESSON SANTOS', 'PIX VITOR DIAS SANTOS']) assert.ok(!s(k, a), k);
+  const S = base({ contas: [{ id: 'b', tipo: 'banco', titular: 'p1' }, { id: 'k', tipo: 'banco', titular: 'p2' }], titulares: [{ id: 'p1', nome: 'Alesson' }, { id: 'p2', nome: 'Karen' }], config: { nome: 'Maria Karen Gonzales Canamero, Alesson Dias Santos' } });
+  const t = tx('b', '2026-11-06', -540, 'PIX ENVIADO Maria Karen Gonzales Cana', ''); t.categoria = N.classificar(S, t, S.contas[0]); assert.equal(t.categoria, 'transferencia'); S.tx = [t];
+  assert.equal(N.visao(S, 'p1').entre.get(t.id), 'p2'); assert.equal(N.resumo(S, '2026-11').saiu, 0);
+});
+test('compras em quatro, e o limite antigo vale para todas juntas', () => {
+  const c = (d, b) => N.classificar(base({}), { desc: d, valor: -10, catBanco: b }, { id: 'c', tipo: 'cartao' });
+  assert.deepEqual(['SHOPEE *X', 'RENNER', 'MAGAZINE LUIZA', 'LOJA DO ZE'].map(d => c(d)), ['online', 'roupas', 'casa', 'compras']); assert.deepEqual(['Online shopping', 'Clothing', 'Electronics', 'Shopping'].map(b => c('XYZ', b)), ['online', 'roupas', 'casa', 'compras']);
+  const S = base({ limites: { compras: 100 }, tx: ['online', 'roupas', 'casa', 'compras'].map(k => tx('b', '2026-12-02', -22, 'X', k)) }); assert.equal(N.limitesDoMes(S, '2026-12')[0].gasto, 88); assert.equal(N.limitesDoMes(S, '2026-12')[0].nivel, 80);
+});
+test('assinaturas cobradas entram e saem sozinhas, sem repetir', () => {
+  const S = base({ tx: [tx('b', '2026-11-08', -20, 'DL SPOTIFY P4A51', 'assinaturas'), tx('b', '2026-12-08', -23.9, 'DL SPOTIFY P4A51', 'assinaturas'), tx('b', '2026-12-06', -6.5, 'EBN CAPCUT', 'assinaturas')], recorrentes: [], naoRecorrentes: ['EBN CAPCUT'] });
+  assert.equal(N.acharAssinaturas(S, '2026-12-19'), true); assert.deepEqual(S.recorrentes.map(r => [r.valor, r.dia]), [[23.9, 8]]); assert.equal(N.acharAssinaturas(S, '2026-12-19'), false); assert.equal(N.resumo(S, '2026-12').recsVistos.size, 1);
+  assert.equal(N.acharAssinaturas(S, '2027-04-01'), true); assert.equal(S.recorrentes.length, 0);
+});
+test('posso comprar: agora, melhor mês e conta aberta', () => {
+  const l = ['2026-10', '2026-11'].flatMap(m => [tx('b', m + '-01', 3000, 'SALARIO', 'salario'), tx('b', m + '-09', -1000, 'MERCADO', 'mercado')]);
+  l.push(tx('b', '2026-12-01', 2000, 'SALARIO', 'salario'), tx('b', '2026-12-09', -400, 'MERCADO', 'mercado'));
+  const S = base({ tx: l, config: { renda: 3000 }, recorrentes: [{ id: 'a', nome: 'Aluguel', chave: 'ALUGUEL', valor: 1500, dia: 28, tipo: 'fixas' }], parcelamentos: [{ id: 'p', nome: 'Moto', valor: 400, total: 4, inicio: '2026-11', conta: '' }] });
+  const p = N.podeGastar(S, '2026-12-19'); assert.equal(p.valor, 700); assert.equal(p.aindaEntra, 1000); assert.equal(p.garantido, -300);
+  const s = N.simularCompra(S, '2026-12-19', { valor: 600, vezes: 3 }); assert.equal(s.dia.valor, 1000); // sobra: dez 100, jan 100, fev 100, mar 500
+  assert.deepEqual(s.agora.meses.map(x => x.sobra), [100, 100, 100]); assert.equal(s.agora.nivel, 'nao'); assert.equal(s.agora.pior.com, -100); assert.equal(s.melhor.compra, '2027-03'); assert.equal(s.melhor.pior.com, 300); assert.deepEqual(s.acabam.map(x => x.nome), ['Moto']); assert.equal(s.aVista, '2027-03');
+  assert.equal(N.simularCompra(S, '2026-12-19', { valor: 50, vezes: 1 }).agora.nivel, 'aperta'); assert.equal(N.simularCompra(base({ tx: [] }), '2026-12-19', { valor: 50, vezes: 1 }).semRenda, true);
+  const w = N.resumoSemana({ ...S, config: { renda: 3000, teto: 2500 } }, '2026-12-13'); assert.equal(w.gasto, 400); assert.equal(w.top.id, 'mercado'); assert.equal(w.ate, '2026-12-19'); assert.equal(w.livre, 200);
 });

@@ -29,6 +29,7 @@
   Object.assign(IC, {
     moradia: '<path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/>', contas: '<path d="M13 3L5 14h6l-1 7 8-11h-6z"/>', emprestimo: '<path d="M3 9l9-5 9 5zM5 20h14M6 12v5M10 12v5M14 12v5M18 12v5"/>', seguros: '<path d="M12 3l8 3v6c0 5-3.500 8-8 9-4.500-1-8-4-8-9V6z"/>',
     assinaturas: '<rect x="3" y="5" width="18" height="14" rx="3"/><path d="M10 9l5 3-5 3z"/>', mercado: '<path d="M3 4h3l2 11h10l2-8H7"/><circle cx="9" cy="19" r="1.500"/><circle cx="17" cy="19" r="1.500"/>', delivery: '<path d="M6 8h12l1 13H5zM9 8a3 3 0 0 1 6 0M9 13a3 3 0 0 0 6 0"/>', restaurante: '<path d="M7 3v18M4 3v5a3 3 0 0 0 6 0V3M17 21V3c-3 1-4 5-4 9h4"/>',
+    online: '<rect x="3" y="5" width="18" height="12" rx="2"/><path d="M2 20h20M9 9h6M9 13h3"/>', roupas: '<path d="M9 4l-6 4 2 4 2-1v9h10v-9l2 1 2-4-6-4a3 3 0 0 1-6 0z"/>', casa: '<path d="M5 11V7a3 3 0 0 1 3-3h8a3 3 0 0 1 3 3v4M3 12a2 2 0 0 1 4 0v3h10v-3a2 2 0 0 1 4 0v6H3zM6 18v2M18 18v2"/>',
     transporte: '<path d="M4 16v-4l2-6h12l2 6v4zM4 12h16M6 16v3M18 16v3"/>', compras: '<path d="M5 7h14l-1 14H6zM9 10V6a3 3 0 0 1 6 0v4"/>', saude: '<path d="M9 4h6v5h5v6h-5v5H9v-5H4V9h5z"/>', educacao: '<path d="M12 6c-2-2-5-2-8-2v14c3 0 6 0 8 2 2-2 5-2 8-2V4c-3 0-6 0-8 2zM12 6v14"/>',
     lazer: '<path d="M7 7h10a5 5 0 0 1 4 8c-1 3-3 3-5 1l-1-1H9l-1 1c-2 2-4 2-5-1a5 5 0 0 1 4-8zM8 10v3M6.500 11.500h3M16 11.500h.01"/>', pessoas: '<circle cx="12" cy="8" r="4"/><path d="M4 21c1-5 4-7 8-7s7 2 8 7"/>', doacoes: '<path d="M4 9h16v4H4zM6 13v8h12v-8M12 9v12M12 9C8 9 7 4 10 4c2 0 2 5 2 5s0-5 2-5c3 0 2 5-2 5"/>',
     saque: '<rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="12" cy="12" r="2.500"/>', tarifas: '<path d="M6 18L18 6"/><circle cx="7.500" cy="7.500" r="2.500"/><circle cx="16.500" cy="16.500" r="2.500"/>', outros: '<circle cx="12" cy="12" r="9"/><path d="M9.500 9.500a2.500 2.500 0 1 1 3.500 2.300c-.7.400-1 .900-1 1.700M12 17h.01"/>',
@@ -142,6 +143,8 @@
     return `<section class="folha depois reserva"><h2>Reserva</h2><strong>${R(v.total)}</strong>${v.meta ? `<div class="barra"><span class="t"><i style="--larg:${Math.min(100, u * 100)}%;--cor:var(--bom)"></i></span><small class="fraca">${Math.floor(u * 100)}% da meta</small><small class="fraca">${v.total >= v.meta ? 'Meta alcançada' : 'Faltam ' + R(v.meta - v.total)}</small></div>` : ''}<p class="pequena ${v.noMes > 0 ? 'bom' : 'fraca'}">${v.noMes > 0 ? `${R(v.noMes)} guardados neste mês` : v.noMes < 0 ? `${R(-v.noMes)} retirados neste mês` : 'Nada guardado neste mês ainda'}</p><div class="linha-bt"><button class="bt" data-acao="guardar">Guardar ou retirar</button><button class="texto" data-acao="reserva">Ajustar</button></div></section>`;
   }
 
+  // A conta do "Ainda dá para gastar", linha por linha
+  const contaAberta = (p) => `<details class="conta"><summary>Ver a conta</summary><dl><div><dt>Renda do mês</dt><dd>${R(p.renda)}</dd></div><div><dt>Já saiu</dt><dd>− ${R(p.saiu)}</dd></div>${p.guardado ? `<div><dt>Guardado</dt><dd>− ${R(p.guardado)}</dd></div>` : ''}${p.trocas ? `<div><dt>${p.trocas > 0 ? 'Recebido de quem mora com você' : 'Enviado a quem mora com você'}</dt><dd>${p.trocas > 0 ? '+' : '−'} ${R(Math.abs(p.trocas))}</dd></div>` : ''}<div><dt>Falta pagar</dt><dd>− ${R(p.falta)}</dd></div><div class="total"><dt>${p.valor >= 0 ? 'Dá para gastar' : 'Passou'}</dt><dd>${R(Math.abs(p.valor))}</dd></div></dl><button class="texto" data-acao="renda">${V.config.renda || S.titulares.some(t => +t.renda > 0) ? 'Mudar a renda' : 'A renda é a média dos últimos meses. Informar a certa'}</button></details>`;
   const prazo = (x) => `<small class="${x.quando < hoje ? 'aviso' : ''}">${x.quando < hoje ? 'Era dia ' : x.adiada ? 'Ficou para ' : 'Dia '}${diaCurto(x.quando)}</small>`;
   const botoesConta = (x) => `<span class="linha-bt responder"><button class="bt" data-acao="paguei" data-k="${e(x.k)}" aria-label="Já paguei ${e(x.nome)}">Já paguei</button>${x.quando <= hoje ? `<button class="texto" data-acao="nao-paguei" data-k="${e(x.k)}" aria-label="Ainda não paguei ${e(x.nome)}">Ainda não</button>` : ''}</span>`;
   const temCompromisso = () => S.compromissos.length || S.recorrentes.length || S.parcelamentos.length;
@@ -157,13 +160,13 @@
     const motivos = N.diagnostico(V, ui.mes, hoje, R).slice(0, 5);
     const maior = Object.entries(G).sort((a, b) => r.grupos[b[0]] - r.grupos[a[0]])[0];
     const esq = `${fluxo(r, tinha, res)}
-      <section class="folha motivo"><h2>Por que ${positivo && !atual ? 'sobrou só isso' : 'não sobra'}</h2>${motivos.length ? `<ul class="motivos">${motivos.map(m => `<li class="${m.tipo}">${e(m.txt)}${m.cat ? `<button class="texto" data-acao="ver-cat" data-cat="${e(m.cat)}">Ver lançamentos</button>` : ''}</li>`).join('')}</ul>` : '<p class="fraca">Nada fora do normal neste mês. Com mais meses de lançamentos, a comparação fica melhor.</p>'}<div class="mais-analise"><button class="bt" data-acao="analise">Ver onde dá para economizar</button><small class="fraca">Este mês comparado com o anterior, com dicas.</small></div></section>`;
+      <section class="folha motivo"><h2>Por que ${positivo && !atual ? 'sobrou só isso' : 'não sobra'}</h2>${motivos.length ? `<ul class="motivos">${motivos.map(m => `<li class="${m.tipo}">${e(m.txt)}${m.cat ? `<button class="texto" data-acao="ver-cat" data-cat="${e(m.cat)}">Ver lançamentos</button>` : ''}</li>`).join('')}</ul>` : '<p class="fraca">Nada fora do normal neste mês. Com mais meses de lançamentos, a comparação fica melhor.</p>'}<div class="mais-analise"><button class="bt" data-acao="analise">Ver onde dá para economizar</button><button class="bt" data-acao="resumo-semana">Resumo da semana</button></div></section>`;
     let dir = '', lado = `<div class="lado par-n"><div><p>Entrou</p><b>${R(r.entrou)}</b></div><div><p>Saiu</p><b>${R(r.saiu)}</b></div>${trocas.map(([id, v]) => `<div><p>${v > 0 ? 'De' : 'Para'} ${e(nomeP(id))}</p><b>${R(Math.abs(v))}</b></div>`).join('')}${r.guardado > 0 ? `<div><p>Guardado</p><b>${R(r.guardado)}</b></div>` : ''}</div>`;
     if (!V.pessoa) dir += blocoLimites();
     if (atual) {
       const p = N.podeGastar(V, hoje), v = N.aVencer(V, hoje), TIPO = { fixas: 'Conta fixa', assinaturas: 'Assinatura', parcelas: 'Parcela', avulsa: 'Conta a pagar' };
-      lado = `<div class="lado">${p.temRenda ? (p.valor > 0 ? `<p>Ainda dá para gastar</p><strong>${R(p.valor)}</strong><p>São ${R(p.porDia)} por dia até o fim do mês, já separando ${p.falta ? `os ${R(p.falta)} que falta pagar` : 'as contas do mês'}.</p>` : `<p>O mês já passou do que entra em</p><strong>${R(-p.valor)}</strong><p>A conta inclui o que ainda falta pagar. Cada gasto novo aumenta a falta.</p>`) : '<p>Informe sua renda mensal para saber quanto ainda dá para gastar.</p>'}<button class="texto" data-acao="renda">Renda considerada: ${R(p.renda)}</button></div>`;
-      if (v.length) dir += `<section class="folha depois"><h2>Falta pagar este mês</h2><p class="fraca pequena">Contas, assinaturas e parcelas que ainda não apareceram nos seus gastos.</p><ul class="lista">${v.slice(0, 6).map(x => `<li><div class="item"><span class="n">${e(N.titulo(x.nome))}</span><span class="v">${R(x.valor)}</span><small>${TIPO[x.tipo]}</small>${prazo(x)}${x.perguntar ? botoesConta(x) : ''}</div></li>`).join('')}</ul>${v.length > 6 ? `<p class="pequena fraca">E mais ${v.length - 6}, em Compromissos.</p>` : ''}<p class="pequena"><b>Total: ${R(p.falta)}</b></p></section>`;
+      lado = `<div class="lado">${p.temRenda ? (p.valor > 0 ? `<p>Ainda dá para gastar</p><strong>${R(p.valor)}</strong><p>São ${R(p.porDia)} por dia até o fim do mês, já separando ${p.falta ? `os ${R(p.falta)} que falta pagar` : 'as contas do mês'}.</p>` : `<p>O mês já passou do que entra em</p><strong>${R(-p.valor)}</strong><p>A conta inclui o que ainda falta pagar. Cada gasto novo aumenta a falta.</p>`) : '<p>Informe sua renda mensal para saber quanto ainda dá para gastar.</p>'}${p.temRenda ? (p.aindaEntra > 1 ? `<p class="espera">Conta com ${R(p.aindaEntra)} que ainda não entraram. Sem isso, ${p.garantido >= 0 ? `sobram ${R(p.garantido)}` : `faltam ${R(-p.garantido)}`}.</p>` : '') + contaAberta(p) : '<button class="texto" data-acao="renda">Informar renda</button>'}<button class="bt ouro" data-acao="posso">Posso comprar?</button></div>`;
+      if (v.length) dir += `<section class="folha depois"><h2>Falta pagar este mês</h2><p class="fraca pequena">É o que está em Compromissos e ainda não apareceu nos seus gastos deste mês. Conta que não está lá não entra aqui.</p><ul class="lista">${v.slice(0, 6).map(x => `<li><div class="item"><span class="n">${e(N.titulo(x.nome))}</span><span class="v">${R(x.valor)}</span><small>${TIPO[x.tipo]}</small>${prazo(x)}${x.perguntar ? botoesConta(x) : ''}</div></li>`).join('')}</ul>${v.length > 6 ? `<p class="pequena fraca">E mais ${v.length - 6}, em Compromissos.</p>` : ''}<p class="pequena"><b>Total: ${R(p.falta)}</b></p><button class="texto" data-acao="avulsa">Falta alguma? Adicionar conta</button></section>`;
     }
     if (!V.pessoa) dir += blocoReserva();
     return topo(true) + `<section class="painel"><div><h1>${comNome(frase)}</h1>${r.saiu > 0 ? `<p>O que mais pesou: ${maior[1].toLowerCase()}, com ${R(r.grupos[maior[0]])}.</p>` : ''}</div>${lado}</section><div class="duas inicio ${dir ? '' : 'uma'}"><div class="pilha">${esq}</div>${dir ? `<div class="pilha">${dir}</div>` : ''}</div>`;
@@ -187,11 +190,11 @@
   }
   function listaTx() {
     const l = filtrados(); if (!l.length) return `<p class="fraca" style="padding:1.5rem 0">Nenhum lançamento ${ui.busca || ui.cat || ui.conta ? 'com esse filtro' : 'neste mês'}.</p>`;
-    let d = '', h = `<p class="pequena fraca" style="padding-top:.75rem">${l.length} lançamento${l.length > 1 ? 's' : ''}${ui.busca ? ', em todos os meses' : ''}</p><ul class="lista">`;
+    const ixL = N.indice(V); let d = '', h = `<p class="pequena fraca" style="padding-top:.75rem">${l.length} lançamento${l.length > 1 ? 's' : ''}${ui.busca ? ', em todos os meses' : ''}</p><ul class="lista">`;
     for (const t of l.slice(0, ui.limite)) {
       if (t.data !== d) { d = t.data; h += `</ul><h3 class="dia-t">${d === hoje ? 'Hoje' : new Date(d + 'T12:00').toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long', year: ui.busca ? 'numeric' : undefined })}</h3><ul class="lista">`; }
-      const c = contaDe(t.conta);
-      h += `<li><button class="item ic ${t.ignorar ? 'riscado' : ''}" data-acao="editar" data-id="${e(t.id)}">${chip(t)}<span class="ln"><span class="n">${e(N.titulo(N.nomeLimpo(t)))}</span><span class="v ${t.valor > 0 ? 'bom' : ''}">${t.valor > 0 ? '+' : '−'} ${R(Math.abs(t.valor))}</span></span><span class="ln"><small class="${t.categoria === 'outros' ? 'aviso' : ''}">${t.parcela ? `Parcela ${t.parcela.n}/${t.parcela.total}, ` : ''}${e(N.categoria(S, t.categoria).nome)}</small><small>${varias() && !V.pessoa ? avatar(N.donoDaConta(S, t.conta), 'mini') : ''}${e(contaCurta(c))}${t.pendente ? ', pendente' : ''}</small></span></button></li>`;
+      const c = contaDe(t.conta), pp = N.papel(V, t, ixL), fora = !t.ignorar && ['neutro', 'entre', 'guardado'].includes(pp.tipo);
+      h += `<li><button class="item ic ${t.ignorar ? 'riscado' : fora ? 'fora' : ''}" data-acao="editar" data-id="${e(t.id)}">${chip(t)}<span class="ln"><span class="n">${e(N.titulo(N.nomeLimpo(t)))}</span><span class="v ${t.valor > 0 && !fora ? 'bom' : ''}">${fora ? '' : t.valor > 0 ? '+ ' : '− '}${R(Math.abs(t.valor))}</span></span><span class="ln"><small class="${t.categoria === 'outros' ? 'aviso' : ''}">${t.parcela ? `Parcela ${t.parcela.n}/${t.parcela.total}, ` : ''}${fora ? (pp.tipo === 'entre' ? (t.valor < 0 ? 'Para ' : 'De ') + e(nomeP(pp.com)) : e(N.categoria(S, t.categoria).nome)) + (t.valor < 0 ? ', não é gasto' : ', não é renda') : e(N.categoria(S, t.categoria).nome)}</small><small>${varias() && !V.pessoa ? avatar(N.donoDaConta(S, t.conta), 'mini') : ''}${e(contaCurta(c))}${t.pendente ? ', pendente' : ''}</small></span></button></li>`;
     }
     return h + '</ul>' + (l.length > ui.limite ? '<button class="bt" data-acao="mais-linhas" style="margin-top:1rem">Mostrar mais</button>' : '');
   }
@@ -212,7 +215,7 @@
   function compromissos() {
     const ps = N.parcelamentos(V, hoje).filter(g => !g.encerrado), sg = N.sugerirRecorrentes(V, hoje), mes = hoje.slice(0, 7), rec = V.recorrentes;
     const pm = N.soma(N.parcelasNoMes(ps, mes), g => g.valor), rs = N.soma(rec, x => +x.valor), rest = N.soma(ps, g => g.restante);
-    const linhaRec = (t) => { const l = rec.filter(r => r.tipo === t).sort((a, b) => b.valor - a.valor); return l.length ? `<ul class="lista">${l.map(r => `<li><button class="item" data-acao="recorrente" data-id="${e(r.id)}"><span class="n">${e(r.nome)}</span><span class="v">${R(r.valor)}</span><small>Todo dia ${+r.dia}</small><small>${R(r.valor * 12)} por ano</small></button></li>`).join('')}</ul>` : '<p class="fraca">Nada cadastrado.</p>'; };
+    const linhaRec = (t) => { const l = rec.filter(r => r.tipo === t).sort((a, b) => b.valor - a.valor); return l.length ? `<ul class="lista">${l.map(r => `<li><button class="item" data-acao="recorrente" data-id="${e(r.id)}"><span class="n">${e(r.nome)}</span><span class="v">${R(r.valor)}</span><small>Todo dia ${+r.dia}</small><small>${R(r.valor * 12)} por ano</small></button>${r.auto ? `<button class="texto pequena" data-acao="apagar-rec" data-id="${e(r.id)}" aria-label="${e(r.nome)} não é assinatura">Não é assinatura</button>` : ''}</li>`).join('')}</ul>` : '<p class="fraca">Nada cadastrado.</p>'; };
     return topo(false) + `<div class="titulo"><h1>${V.pessoa ? e(nomeP(V.pessoa)) + ': ' : ''}${R(pm + rs)} por mês já têm dono</h1><p class="fraca">${R(pm)} em parcelas e ${R(rs)} em contas e assinaturas.</p></div>
       ${sg.length ? `<section class="folha" style="margin-bottom:1.25rem"><h2>Isto se repete todo mês?</h2><p class="fraca pequena">Encontrei nos seus lançamentos. Confirme para entrar na previsão.</p><ul class="lista">${sg.slice(0, 8).map((s, i) => `<li><div class="item"><span class="n">${e(s.nome)}</span><span class="v">${R(s.valor)}</span><small>${!V.pessoa && varias() ? avatar(s.titular, 'mini') : ''}${s.vezes} meses, perto do dia ${s.dia}</small><span class="linha-bt"><button class="bt" data-acao="nao-rec" data-chave="${e(s.chave)}" aria-label="${e(s.nome)} não se repete">Não</button><button class="bt forte" data-acao="sim-rec" data-chave="${e(s.chave)}" data-titular="${e(s.titular || '')}" aria-label="Confirmar ${e(s.nome)}">Sim</button></span></div></li>`).join('')}</ul></section>` : ''}
       ${contasAPagar()}<div class="duas iguais"><section class="folha"><h2>Parcelas</h2>${ps.length ? `<p class="fraca pequena">Faltam ${R(rest)} depois deste mês.</p><div class="barras">${ps.map(g => `<${g.auto ? 'div' : 'button'} class="barra" ${g.auto ? '' : `data-acao="parcela" data-id="${e(g.id)}"`}><b>${e(N.titulo(g.nome))}</b><span>${R(g.valor)}</span><span class="t"><i style="--larg:${g.atual / g.total * 100}%;--cor:var(--parcelas)"></i></span><small class="fraca">${g.atual ? `Parcela ${g.atual} de ${g.total}` : `${g.total} parcelas, começa em ${mesCurto(g.inicio)}`}</small><small class="fraca">Acaba em ${mesCurto(g.fim)}</small></${g.auto ? 'div' : 'button'}>`).join('')}</div>` : '<p class="fraca">Nenhuma parcela em aberto. As do cartão aparecem sozinhas quando você conecta ou importa.</p>'}<button class="texto" data-acao="parcela">Adicionar parcela</button></section>
@@ -260,6 +263,12 @@
       <label>Categoria<select name="categoria"><option value="">Escolher pelo nome</option>${opCat('')}</select></label>
       <div class="par"><label>Conta<select name="conta">${opConta((V.pessoa && (V.contas[0] || {}).id) || '')}${(varias() ? S.titulares.map(t => ['dinheiro-' + t.id, 'Dinheiro de ' + N.primeiroNome(t)]) : [['dinheiro', 'Dinheiro']]).filter(x => !contaDe(x[0])).map(x => `<option value="${e(x[0])}">${e(x[1])}</option>`).join('')}</select></label><label>Data<input type="date" name="data" value="${hoje}" required></label></div><button class="bt forte">Salvar</button></form>`);
   }
+  const ehPix = (t) => t.categoria !== 'transferencia' && (contaDe(t.conta) || {}).tipo === 'banco' && /PIX|TRANSF|\bTED\b|\bDOC\b/.test(N.semAcento(t.desc).toUpperCase());
+  const nomeNoPix = (t) => N.nomeLimpo({ ...t, nome: '' }).replace(/^(pix|transfer[êe]ncia)( (para|de|enviad[oa]|recebid[oa]|pelo pix))*\s*[-:]?\s*/i, '').trim();
+  function formDaCasa(t) {
+    const n = nomeNoPix(t);
+    abrir('Quem é?', `<p><b>${e(n || N.nomeLimpo(t))}</b></p><p class="fraca">Os Pix com este nome deixam de contar como gasto e como renda, inclusive os que já estão aqui.</p><div class="linha-bt">${S.titulares.length > 1 ? S.titulares.map(p => `<button class="bt" data-acao="da-casa-ok" data-id="${e(t.id)}" data-p="${e(p.id)}">${e(N.primeiroNome(p))}</button>`).join('') + `<button class="bt" data-acao="da-casa-ok" data-id="${e(t.id)}" data-p="">Outra pessoa da casa</button>` : `<button class="bt forte" data-acao="da-casa-ok" data-id="${e(t.id)}" data-p="">Sou eu ou alguém da casa</button>`}</div><p class="fraca pequena">Use só para quem divide as contas com você. Se os gastos dessa pessoa não entram no Finora, o dinheiro some do total.</p>`);
+  }
   function formTx(t) {
     const k = N.chave(t.desc), iguais = S.tx.filter(x => x.id !== t.id && N.chave(x.desc) === k).length;
     abrir(N.titulo(N.nomeLimpo(t)), `<p><b class="${t.valor > 0 ? 'bom' : ''}">${R(Math.abs(t.valor))}</b> em ${t.data.split('-').reverse().join('/')}, ${e((contaDe(t.conta) || {}).nome)}.<br><span class="fraca pequena" style="overflow-wrap:anywhere">No extrato: ${e(t.desc)}</span></p>
@@ -267,7 +276,7 @@
       ${k.length >= 3 ? `<label class="marca-ok"><input type="checkbox" name="todos" checked><span>Usar sempre para “${e(N.titulo(k))}”${iguais ? `, incluindo ${iguais} que já ${iguais > 1 ? 'estão' : 'está'} aqui` : ''}</span></label>` : ''}
       <label>Nome que você prefere ver<input name="nome" value="${e(t.nome || '')}" placeholder="${e(N.nomeLimpo(t))}" maxlength="80"></label>
       <label class="marca-ok"><input type="checkbox" name="ignorar" ${t.ignorar ? 'checked' : ''}><span>Não contar este lançamento</span></label>
-      <div class="linha-bt"><button class="bt forte">Salvar</button>${t.origem === 'manual' ? `<button type="button" class="bt perigo" data-acao="apagar-tx" data-id="${e(t.id)}">Apagar</button>` : ''}</div></form>`);
+      <div class="linha-bt"><button class="bt forte">Salvar</button>${ehPix(t) ? `<button type="button" class="bt" data-acao="da-casa" data-id="${e(t.id)}">É alguém da casa</button>` : ''}${t.origem === 'manual' ? `<button type="button" class="bt perigo" data-acao="apagar-tx" data-id="${e(t.id)}">Apagar</button>` : ''}</div></form>`);
   }
   const campoPerguntar = (liga) => `<label class="marca-ok"><input type="checkbox" name="perguntar" ${liga ? 'checked' : ''}><span>Perguntar no dia se já paguei${N.soManual(S) ? '' : '<br><small class="fraca">Se o banco desta conta está conectado, deixe desmarcado: o pagamento já aparece sozinho.</small>'}</span></label>`;
   function formAvulsa(c) {
@@ -287,7 +296,7 @@
     abrir(c.nome, `<form class="form" data-form="conta" data-id="${e(c.id)}"><label>Nome<input name="nome" required maxlength="40" value="${e(c.nome)}"></label>${campoPessoa(N.donoDaConta(S, c.id))}${c.tipo === 'cartao' ? `<div class="par"><label>Dia em que fecha<input type="number" name="fecha" min="1" max="31" value="${c.fecha || ''}"></label><label>Dia em que vence<input type="number" name="vence" min="1" max="31" value="${c.vence || ''}"></label></div>` : ''}<div class="linha-bt"><button class="bt forte">Salvar</button><button type="button" class="bt perigo" data-acao="apagar-conta" data-id="${e(c.id)}">Apagar conta e lançamentos</button></div></form>`);
   }
   function linhaLimite(c, v) {
-    const op = ['dia', 'fixas', 'assinaturas'].map(g => `<optgroup label="${N.GRUPOS[g]}">${N.categoriasDe(S).filter(x => x.grupo === g && x.id !== 'estorno').map(x => `<option value="${e(x.id)}" ${x.id === c ? 'selected' : ''}>${e(x.nome)}</option>`).join('')}</optgroup>`).join('');
+    const op = ['dia', 'fixas', 'assinaturas'].map(g => `<optgroup label="${N.GRUPOS[g]}">${N.categoriasDe(S).filter(x => x.grupo === g && x.id !== 'estorno').map(x => `<option value="${e(x.id)}" ${x.id === c ? 'selected' : ''}>${x.id === 'compras' ? 'Todas as compras' : e(x.nome)}</option>`).join('')}</optgroup>`).join('');
     return `<div class="lim"><label><span class="so-leitor">Categoria</span><select name="c"><option value="">Escolha a categoria</option>${op}</select></label><label><span class="so-leitor">Limite por mês</span><input name="v" inputmode="decimal" placeholder="Limite" value="${brl(+v || 0)}"></label><button type="button" class="icone" data-acao="tirar-limite" aria-label="Tirar este limite">${ic('x')}</button></div>`;
   }
   function formLimites() {
@@ -298,13 +307,40 @@
       <div><h3>Limites por categoria</h3>${top.length ? `<p class="fraca pequena">Sua média: ${top.map(([c, v]) => `${e(N.categoria(S, c).nome)} ${R(v)}`).join(', ')}.</p>` : ''}</div>
       <div id="limites" class="form">${(l.length ? l : [['', 0]]).map(([c, v]) => linhaLimite(c, v)).join('')}</div><div><button type="button" class="bt" data-acao="mais-limite">Adicionar categoria</button></div><p class="fraca pequena">O app avisa em 80% e quando o limite é atingido.</p><button class="bt forte">Salvar</button></form>`);
   }
+  function formPosso() {
+    const cs = V.contas.filter(c => c.tipo === 'cartao');
+    abrir('Posso comprar?', `<form class="form" id="posso" data-form="posso"><label>Quanto custa no total<input name="valor" inputmode="decimal" placeholder="0,00" autocomplete="off"></label><div class="par"><label>Em quantas vezes<select name="vezes">${Array.from({ length: 24 }, (_, i) => `<option value="${i + 1}">${i ? i + 1 + ' vezes' : 'À vista'}</option>`).join('')}</select></label><label>Como vai pagar<select name="conta">${cs.map(c => `<option value="${e(c.id)}">${e(c.nome)}</option>`).join('')}<option value="">Pix, débito ou dinheiro</option></select></label></div></form><div id="posso-res" aria-live="polite"><p class="fraca">Digite o valor para ver como ficam os próximos meses. Se a loja cobra juros, some ao total.</p></div>`);
+    $('#posso [name=valor]').focus();
+  }
+  const mesLongo = (m) => N.nomeMes(m);
+  function respostaPosso() {
+    const f = new FormData($('#posso')), valor = valorDe(f, 'valor'), alvo = $('#posso-res'); if (!valor) { alvo.innerHTML = '<p class="fraca">Digite o valor para ver como ficam os próximos meses. Se a loja cobra juros, some ao total.</p>'; return; }
+    const s = N.simularCompra(V, hoje, { valor, vezes: f.get('vezes'), conta: f.get('conta') });
+    if (s.semRenda) { alvo.innerHTML = '<p><b>Falta a sua renda.</b> Sem ela não dá para saber o que sobra.</p><button class="bt" data-acao="renda">Informar renda</button>'; return; }
+    const a = s.agora, neg = a.meses.filter(x => x.com < 0), T = { cabe: ['bom', 'Pode. Cabe no seu mês'], aperta: ['aviso', 'Cabe, mas fica apertado'], nao: ['ruim', s.jaNegativo ? 'Melhor não. Já falta dinheiro sem essa compra' : 'Não cabe agora'] }[a.nivel], i = (v) => R(Math.round(v)).replace(/,00$/, '');
+    const pq = a.nivel === 'nao' ? `${neg.length > 1 ? `Faltaria dinheiro em ${neg.length} meses. O pior é ${mesLongo(a.pior.mes)}` : `Faltaria dinheiro em ${mesLongo(a.pior.mes)}`}: ${i(-a.pior.com)}.` : `No mês mais apertado, ${mesLongo(a.pior.mes)}, ainda sobrariam ${i(a.pior.com)}.`;
+    const m = s.melhor, agoraMelhor = m.compra === a.compra, cab = s.cabe && s.cabe.compra !== a.compra && s.cabe.compra !== m.compra ? s.cabe : null;
+    const ac = s.acabam.slice(0, 3).map(g => `${e(N.titulo(g.nome))} (${R(g.valor)})`).join(', ');
+    const mx = Math.max(1, ...a.meses.map(x => Math.abs(x.sobra)), ...a.meses.map(x => Math.abs(x.com)));
+    alvo.innerHTML = `<div class="veredito ${T[0]}"><b>${T[1]}</b><p>${s.vezes > 1 ? `São ${s.vezes} parcelas de ${R(s.parcela)}. ` : ''}${pq}</p></div>
+      <h3>Melhor mês para comprar</h3><p>${agoraMelhor ? (a.nivel === 'nao' ? 'Esperar não melhora muito nos próximos 12 meses. O que muda a conta é gastar menos ou terminar outras dívidas.' : 'Agora. Esperar não muda quase nada.') : `${a.nivel === 'cabe' ? 'Dá para comprar já. Se puder esperar, o mês com mais folga é' : 'O mês com mais folga é'} <b>${mesLongo(m.compra)}</b>. ${m.pior.com >= 0 ? `No mês mais apertado sobrariam ${i(m.pior.com)}` : `Ainda faltariam ${i(-m.pior.com)} no pior mês`}${a.pior.com !== m.pior.com ? `, contra ${a.pior.com < 0 ? `falta de ${i(-a.pior.com)}` : i(a.pior.com)} comprando agora` : ''}.${ac ? ` Até lá termina${s.acabam.length > 1 ? 'm' : ''}: ${ac}${s.acabam.length > 3 ? ` e mais ${s.acabam.length - 3}` : ''}.` : ''}`}</p>${cab ? `<p>Se não quiser esperar tanto, a partir de <b>${mesLongo(cab.compra)}</b> já cabe com folga.</p>` : ''}
+      ${s.aVista && s.vezes > 1 ? `<p>Sem parcelar: guardando tudo o que sobra, dá para pagar à vista em <b>${mesLongo(s.aVista)}</b>.</p>` : ''}${s.passaTeto.length ? `<p class="aviso">Passa do seu teto de ${R(s.teto)} em ${mesLongo(s.passaTeto[0])}${s.passaTeto.length > 1 ? ` e em mais ${s.passaTeto.length - 1}` : ''}.</p>` : ''}
+      <h3>Comprando agora</h3><ul class="sobras">${a.meses.slice(0, 12).map(x => `<li><span>${maius(mesCurto(x.mes))}</span><span class="t"><i class="${x.com < 0 ? 'neg' : ''}" style="--larg:${(Math.abs(x.com) / mx * 100).toFixed(1)}%"></i></span><b class="${x.com < 0 ? 'ruim' : ''}">${x.com < 0 ? 'faltam' : 'sobram'} ${i(Math.abs(x.com))}</b></li>`).join('')}</ul>${a.meses.length > 12 ? `<p class="fraca pequena">E mais ${a.meses.length - 12} meses.</p>` : ''}
+      <p class="fraca pequena">É uma estimativa: renda de ${R(s.renda)}, menos contas, parcelas, assinaturas e ${i(s.dia.valor)} por mês de gastos do dia a dia${s.dia.meses ? ` (média de ${s.dia.meses > 1 ? s.dia.meses + ' meses' : 'um mês'})` : ', pelo ritmo deste mês'}. Presentes, viagens, 13º e imprevistos ficam de fora.</p>`;
+  }
+  function verSemana() {
+    const s = N.resumoSemana(S, hoje), i = (v) => R(Math.round(v)).replace(/,00$/, ''), d = s.gasto - s.anterior, uso = Math.round(s.usoTeto * 100), acima = s.usoTeto > s.parteMes + 0.05;
+    abrir('Sua semana', `<p class="fraca pequena">Gastos do dia a dia de ${diaCurto(s.ini)} a ${diaCurto(s.fim)}</p><p class="valor-conta"><b>${R(s.gasto)}</b>${s.anterior ? ` <span class="fraca">${Math.abs(d) < 10 ? 'quase igual à semana anterior' : `${i(Math.abs(d))} ${d > 0 ? 'a mais' : 'a menos'} que na semana anterior`}</span>` : ''}</p>
+      ${s.top ? `<p>O que mais pesou: <b>${e(s.top.nome)}</b>, com ${R(s.top.valor)}.</p>` : ''}${s.teto ? `<p class="${s.usoTeto >= 1 ? 'ruim' : acima ? 'aviso' : ''}">${s.usoTeto >= 1 ? `Você já passou do teto do mês: ${uso}%.` : `Você usou ${uso}% do teto, e o mês está em ${Math.round(s.parteMes * 100)}%. ${acima ? 'Está gastando mais rápido que o mês.' : 'Está no ritmo.'}`}</p>` : ''}
+      ${s.semana == null ? '<p>Informe a renda ou um teto para saber quanto dá para gastar.</p>' : `<div class="economia"><b>${s.semana > 0 ? `${i(s.semana)} até ${diaCurto(s.ate)}` : 'Nada livre até o fim do mês'}</b></div><p class="fraca pequena">É a parte desta semana no que ainda dá para gastar no mês, já separando as contas.${s.aindaEntra > 1 && s.semana > 0 ? ` Conta com ${R(s.aindaEntra)} que ainda não entraram.` : ''}</p>`}<div class="linha-bt"><button class="bt forte" data-acao="alerta-gastos">Ver gastos</button><button class="bt" data-acao="fechar">Fechar</button></div>`);
+  }
   function verAnalise() {
     const a = N.analise(V, hoje, R), nm = (m) => new Date(m + '-15T12:00').toLocaleDateString('pt-BR', { month: 'long' }), i = (v) => R(Math.round(v)).replace(/,00$/, ''), d = a.saiu - a.saiuAnt;
     if (a.vazio) return abrir('Onde dá para economizar', '<p>Ainda não há lançamentos neste mês para analisar.</p>');
     abrir('Onde dá para economizar', `<p class="fraca pequena">De 1º de ${nm(a.mes)} até hoje${a.ant ? `, comparado com ${nm(a.ant)}` : '. Não há um mês anterior completo para comparar'}${V.pessoa ? ', só de ' + e(nomeP(V.pessoa)) : ''}.</p>
       ${a.total ? `<div class="economia"><b>Até ${i(a.total)} neste mês</b></div>` : ''}<p>Até hoje entraram ${i(a.entrou)} e saíram ${i(a.saiu)}.${a.ant ? (Math.abs(d) < 10 ? ` Quase o mesmo que em ${nm(a.ant)} até o dia ${a.dia}.` : ` São ${i(Math.abs(d))} ${d > 0 ? 'a mais' : 'a menos'} de gastos que em ${nm(a.ant)} até o dia ${a.dia}.`) : ''}</p>
       ${a.semCategoria > 0.15 ? `<p class="aviso"><b>${Math.round(a.semCategoria * 100)}% dos gastos estão sem categoria.</b> Classifique para a análise ficar mais certa.</p>` : ''}
-      ${a.dicas.length ? `<div class="dicas">${a.dicas.map((d, k) => { const lim = +S.limites[d.cat] || 0; return `<details ${k ? '' : 'open'}><summary><b>${e(d.nome)}</b>${d.economia ? `<span class="bom">− ${i(d.economia)}</span>` : ''}</summary><p>${e(d.txt)}</p><ul>${d.como.map(c => `<li>${e(c)}</li>`).join('')}</ul><div class="linha-bt">${d.limite && !V.pessoa ? (lim && lim <= d.limite ? `<span class="fraca pequena">Você já tem limite de ${i(lim)}.</span>` : `<button class="bt" data-acao="limitar" data-cat="${e(d.cat)}" data-valor="${d.limite}">${lim ? 'Baixar o limite para' : 'Criar limite de'} ${i(d.limite)}</button>`) : ''}${d.cat ? `<button class="texto" data-acao="ver-cat-analise" data-cat="${e(d.cat)}">Ver lançamentos</button>` : ''}</div></details>`; }).join('')}</div>` : '<p>Nenhum gasto se destaca como fácil de cortar neste mês.</p>'}
+      ${a.dicas.length ? `<div class="dicas">${a.dicas.map((d, k) => { const lim = +S.limites[d.id] || 0; return `<details ${k ? '' : 'open'}><summary><b>${e(d.nome)}</b>${d.economia ? `<span class="bom">− ${i(d.economia)}</span>` : ''}</summary><p>${e(d.txt)}</p><ul>${d.como.map(c => `<li>${e(c)}</li>`).join('')}</ul><div class="linha-bt">${d.limite && !V.pessoa ? (lim && lim <= d.limite ? `<span class="fraca pequena">Você já tem limite de ${i(lim)}.</span>` : `<button class="bt" data-acao="limitar" data-cat="${e(d.id)}" data-valor="${d.limite}">${lim ? 'Baixar o limite para' : 'Criar limite de'} ${i(d.limite)}</button>`) : ''}${d.cat ? `<button class="texto" data-acao="ver-cat-analise" data-cat="${e(d.cat)}">Ver lançamentos</button>` : ''}</div></details>`; }).join('')}</div>` : '<p>Nenhum gasto se destaca como fácil de cortar neste mês.</p>'}
       <p class="fraca pequena">O resto do mês é uma estimativa${a.ant ? ' pelo fim do mês passado' : ''}. Saúde, educação e doações ficam fora das sugestões. O cálculo é feito neste aparelho.</p>`);
   }
   function formReserva() {
@@ -354,7 +390,7 @@
     rec(f, id) {
       const v = valorDe(f, 'valor'); if (!v) return 'Digite um valor maior que zero.';
       const r = S.recorrentes.find(x => x.id === id), d = { nome: f.get('nome').trim(), valor: v, dia: +f.get('dia'), tipo: f.get('tipo'), perguntar: f.has('perguntar'), ...(f.has('titular') ? { titular: f.get('titular') || null } : {}) };
-      if (r) { if (d.perguntar && !r.perguntar) r.criado = hoje; Object.assign(r, d); } else S.recorrentes.push({ id: N.novoId(), chave: N.chave(d.nome), criado: hoje, ...d });
+      if (r) { if (d.perguntar && !r.perguntar) r.criado = hoje; Object.assign(r, d); delete r.auto; delete r.ult; } else S.recorrentes.push({ id: N.novoId(), chave: N.chave(d.nome), criado: hoje, ...d });
       salvarGeral(); recado('Salvo.');
     },
     avulsa(f, id) {
@@ -419,7 +455,7 @@
   };
   function reclassificar() { // só mexe no que você não escolheu à mão
     const m = S.tx.filter(t => { if (t.catManual) return false; const c = N.classificar(S, t, contaDe(t.conta)); if (c === t.categoria || (t.categoria === 'transferencia' && ['pessoas', 'entradas'].includes(c))) return false; t.categoria = c; return true; });
-    return [...new Set(m.concat(N.marcarTransferencias(S)))];
+    const l = [...new Set(m.concat(N.marcarTransferencias(S)))]; N.acharAssinaturas(S, hoje); return l;
   }
 
   // ---------- Importar arquivo ----------
@@ -503,7 +539,7 @@
     const l = N.prepararImportacao(S, pendenteImp.lancamentos, c, { inverter: !!f.get('inverter'), origem: pendenteImp.formato, mesFatura: c.tipo === 'cartao' && f.get('mesFatura') || null });
     const r = N.conciliar(S.tx.filter(t => t.conta === c.id), l);
     S.tx.push(...r.novos);
-    salvarGeral(); salvarTx([...new Set(r.novos.concat(r.atualizados, N.marcarTransferencias(S)))]);
+    const tt = [...new Set(r.novos.concat(r.atualizados, N.marcarTransferencias(S)))]; N.acharAssinaturas(S, hoje); salvarGeral(); salvarTx(tt);
     const ult = r.novos.map(t => t.data).filter(d => d <= hoje).sort().pop(); if (ult) ui.mes = ult.slice(0, 7);
     ui.tela = 'inicio'; pendenteImp = null;
     const ja = r.repetidos.length + r.atualizados.length;
@@ -647,6 +683,15 @@
     analise: verAnalise,
     limitar(b) { const c = b.dataset.cat, v = +b.dataset.valor; S.limites[c] = v; salvarGeral(); recado(`Limite de ${N.categoria(S, c).nome}: ${R(v)} por mês.`); b.outerHTML = `<span class="bom"><b>Limite de ${R(v)} criado.</b></span>`; desenhar(); $('#janela').addEventListener('close', () => setTimeout(() => convidarAvisos(true).catch(x => console.warn(x.message))), { once: true }); },
     async 'copiar-retrato'(b) { try { await navigator.clipboard.writeText(retratoPDF); b.textContent = 'Copiado'; } catch (x) { const c = $('.retrato'); if (!c) return recado('Não consegui copiar neste navegador.'); c.focus(); c.select(); b.textContent = 'Selecionado: copie'; } },
+    'da-casa'(b) { const t = S.tx.find(x => x.id === b.dataset.id); if (t) formDaCasa(t); },
+    'da-casa-ok'(b) {
+      const t = S.tx.find(x => x.id === b.dataset.id), n = nomeNoPix(t).replace(/[,;]/g, ' ').replace(/\s+/g, ' ').trim(), p = S.titulares.find(x => x.id === b.dataset.p), k = N.chave(t.desc);
+      S.regras = S.regras.filter(r => N.chave(r.chave) !== k); t.categoria = 'transferencia'; t.catManual = true; delete t.ignorar;
+      if (n.split(' ').length >= 2) { if (p) p.nomes = [...new Set([...(p.nomes || []), n])]; else S.config.nome = [S.config.nome, n].filter(Boolean).join(', '); } else if (k.length >= 3) S.regras.push({ chave: k, categoria: 'transferencia' });
+      const l = reclassificar(); salvarTx([t, ...l.filter(x => x !== t)]); salvarGeral(); fechar(); desenhar(); const q = l.filter(x => x !== t && x.categoria === 'transferencia').length;
+      recado(q ? `Feito. Mais ${q} com este nome também ${q > 1 ? 'deixaram' : 'deixou'} de contar.` : 'Feito. Este Pix deixou de contar como gasto.');
+    },
+    posso() { formPosso(); }, 'resumo-semana'() { verSemana(); },
     avulsa(b) { formAvulsa(S.compromissos.find(c => c.id === b.dataset.id)); },
     'apagar-avulsa'(b) { S.compromissos = S.compromissos.filter(c => c.id !== b.dataset.id); delete S.baixas['c:' + b.dataset.id]; salvarGeral(); fechar(); desenhar(); recado('Conta removida.'); },
     paguei(b) { responderSim(b.dataset.k); }, 'paguei-outro'(b) { formPagar(contaK(b.dataset.k)); }, 'nao-paguei'(b) { formAdiar(contaK(b.dataset.k)); },
@@ -685,7 +730,7 @@
   };
   document.addEventListener('click', (ev) => { const b = ev.target.closest('[data-acao]'); if (b && ACOES[b.dataset.acao]) ACOES[b.dataset.acao](b); });
   document.addEventListener('submit', async (ev) => {
-    const fm = ev.target.closest('form[data-form]'); if (!fm) return; ev.preventDefault();
+    const fm = ev.target.closest('form[data-form]'); if (!fm) return; ev.preventDefault(); if (fm.id === 'posso') return;
     const bt = $('button:not([type=button])', fm), naJanela = !!fm.closest('dialog'); bt.disabled = true;
     let r; try { r = await ENVIOS[fm.dataset.form](new FormData(fm), fm.dataset.id); } catch (x) { console.error(x); r = x.message; }
     bt.disabled = false;
@@ -695,10 +740,11 @@
     if (fm.dataset.form === 'novo') mostrarAlertas();
     if (fm.dataset.form === 'limites' || (['avulsa', 'rec', 'parc'].includes(fm.dataset.form) && $('[name=perguntar]', fm).checked)) convidarAvisos(true).catch(x => console.warn(x.message));
   });
-  document.addEventListener('input', (ev) => { if (ev.target.id === 'busca') { ui.busca = ev.target.value; ui.limite = 80; $('#lista').innerHTML = listaTx(); } });
+  document.addEventListener('input', (ev) => { if (ev.target.form && ev.target.form.id === 'posso') respostaPosso(); if (ev.target.id === 'busca') { ui.busca = ev.target.value; ui.limite = 80; $('#lista').innerHTML = listaTx(); } });
   document.addEventListener('change', (ev) => {
     const a = ev.target;
     if (a.id === 'ver-senha') $('[name=senha]', a.form).type = a.checked ? 'text' : 'password';
+    else if (a.id === 'ck-semana') { S.config.semResumo = !a.checked; salvarGeral(); recado(a.checked ? 'Resumo aos domingos ligado.' : 'Resumo aos domingos desligado.'); }
     else if (a.id === 'f-conta') { ui.conta = a.value; $('#lista').innerHTML = listaTx(); }
     else if (a.id === 'f-pessoa') trocarPessoa(a.value);
     else if (a.id === 'f-cat') { ui.cat = a.value; desenhar(); }
@@ -763,13 +809,13 @@
       <form class="form" data-form="adiar" data-id="${e(x.k)}" style="margin-top:1.1rem"><label>Outro dia<input type="date" name="data" min="${N.somaDias(hoje, 1)}" required></label><div class="linha-bt"><button class="bt forte">Salvar</button><button type="button" class="texto" data-acao="nao-vou" data-k="${e(x.k)}">Não vou pagar desta vez</button></div></form>`);
   }
   function adiarPara(k, d) { S.baixas[k] = { q: d }; salvarGeral(); fechar(); desenhar(); recado(`Certo, pergunto de novo em ${diaCurto(d)}.`); proximaPergunta(); }
-  let pedido = (() => { const p = new URLSearchParams(location.search), k = p.get('pagar'); return k ? { k, r: p.get('r') } : null; })();
+  let pedido = (() => { const p = new URLSearchParams(location.search), k = p.get('pagar'); return k ? { k, r: p.get('r') } : p.has('semana') ? { semana: true } : null; })();
   function atenderPedido() { // a pessoa tocou na notificação
-    const p = pedido; pedido = null; if (!p) return false; history.replaceState(null, '', location.pathname);
+    const p = pedido; pedido = null; if (!p) return false; history.replaceState(null, '', location.pathname); if (p.semana) { verSemana(); return true; }
     const x = contaK(p.k); if (!x) { recado('Esta conta já foi respondida.'); return false; }
     if (p.r === 'sim') responderSim(p.k); else if (p.r === 'nao') formAdiar(x); else formPergunta(x); return true;
   }
-  if ('serviceWorker' in navigator && navigator.serviceWorker.addEventListener) navigator.serviceWorker.addEventListener('message', ev => { if (ev.data && ev.data.pagar && S) { pedido = { k: ev.data.pagar, r: ev.data.r }; atenderPedido(); } });
+  if ('serviceWorker' in navigator && navigator.serviceWorker.addEventListener) navigator.serviceWorker.addEventListener('message', ev => { if (ev.data && (ev.data.pagar || ev.data.semana) && S) { pedido = ev.data.semana ? { semana: true } : { k: ev.data.pagar, r: ev.data.r }; atenderPedido(); } });
   function perguntarContas() { // uma vez por dia, ao abrir
     if (!S || !loja || loja.tipo === 'exemplo' || $('#janela').open) return false;
     if (atenderPedido()) return true;
@@ -816,7 +862,7 @@
     else if (!temPush()) h = ehIOS && !instalado() ? `<p>No iPhone, os avisos só funcionam com o Finora instalado. Instale, abra pelo ícone e volte aqui.</p><div><button class="bt" data-acao="instalar">Ver como instalar</button></div>` : '<p class="fraca">Este navegador não aceita avisos.</p>';
     else if (Notification.permission === 'denied') h = '<p>Os avisos estão bloqueados para o Finora. Libere em Configurações do aparelho, Notificações, e volte aqui.</p>';
     else h = pushAtivo ? '<p class="bom"><b>Ligados neste aparelho.</b></p><div class="linha-bt"><button class="bt" data-acao="push-testar">Enviar teste</button><button class="bt perigo" data-acao="push-desligar">Desligar</button></div>' : '<div><button class="bt forte" data-acao="push-ligar">Ativar avisos neste aparelho</button></div>';
-    return `<section class="folha ajuste"><header><h2>Avisos no celular</h2><p class="fraca">Uma notificação quando um limite chegar a 80%, quando for atingido e no dia de pagar uma conta. A verificação é diária, perto das 9h.</p></header><div class="corpo">${h}</div></section>`;
+    return `<section class="folha ajuste"><header><h2>Avisos no celular</h2><p class="fraca">Uma notificação quando um limite chegar a 80%, quando for atingido, no dia de pagar uma conta e um resumo aos domingos. A verificação é diária, perto das 9h.</p></header><div class="corpo">${h}<label class="marca-ok"><input type="checkbox" id="ck-semana" ${S.config.semResumo ? '' : 'checked'}><span>Receber o resumo da semana aos domingos</span></label></div></section>`;
   }
   const semVolta = (x) => { console.error(x); recado(x.message || 'Não consegui concluir.'); };
   Object.assign(ACOES, {
@@ -848,9 +894,8 @@
     if (primeira && new URLSearchParams(location.search).has('novo')) formNovo();
     if (doServidor && !sincAuto && loja.tipo === 'nuvem') { sincAuto = true; if (S.conexoes.some(c => !c.ultima || Date.now() - Date.parse(c.ultima) > 6 * 36e5)) setTimeout(() => sincronizar(true)); else setTimeout(aoAbrir); }
     else if (primeira && loja.tipo === 'local') setTimeout(perguntarContas);
-    if (doServidor && loja.tipo !== 'exemplo' && S.config.regras !== 2) { // a regra de Mercado mudou: corrige o que já estava salvo, menos o que foi escolhido à mão
-      const m = S.tx.filter(x => x.categoria === 'mercado' && !x.catManual).filter(x => { const c = N.classificar(S, x, contaDe(x.conta)); if (c === 'mercado') return false; x.categoria = c; return true; });
-      S.config.regras = 2; N.limparBaixas(S, hoje); salvarTx(m); salvarGeral(); if (m.length) desenhar();
+    if (doServidor && loja.tipo !== 'exemplo' && S.config.regras !== 3) { // as categorias de Mercado e Compras mudaram: corrige o que já estava salvo, menos o que foi escolhido à mão
+      S.config.regras = 3; N.limparBaixas(S, hoje); const m = reclassificar(); salvarTx(m); salvarGeral(); if (!$('#janela').open) desenhar();
     }
   }
   // ---------- Login ----------
