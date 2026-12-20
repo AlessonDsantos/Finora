@@ -642,7 +642,49 @@
     transporte: { parte: 0.15, um: 'gasto', vs: 'gastos', como: ['Junte compromissos na mesma saída.', 'Compare o preço entre aplicativos, ou entre postos, antes de pagar.'] },
     mercado: { parte: 0.1, como: ['Vá com uma lista e o valor máximo já definido.', 'Troque várias idas pequenas por uma compra maior na semana.', 'Teste a marca mais barata em dois ou três itens que você sempre compra.'] }
   };
+  // Mês atual: o que já saiu, comparado com o mês passado até o mesmo dia. O resto do mês é estimado pelo fim do mês passado.
+  function analiseAtual(S, hoje, fmt) {
+    const R = fmt || (v => 'R$ ' + v.toFixed(2)), R0 = (v) => R(Math.round(v)).replace(/[,.]00$/, ''), ix = indice(S), mes = hoje.slice(0, 7), dia = +hoje.slice(8), ant = somaMes(mes, -1), dm = diasNoMes(mes);
+    const primeiro = S.tx.reduce((m, t) => t.data < m ? t.data : m, '9999'), temAnt = primeiro <= ant + '-07' && S.tx.some(t => t.data.slice(0, 7) === ant);
+    const juntar = (m, ate) => {
+      const o = { r: resumo(S, m, ate), cat: {}, cartao: 0 };
+      for (const t of o.r.lancamentos) {
+        if (ate && t.data.slice(0, 7) === m && +t.data.slice(8) > ate) continue;
+        const p = papel(S, t, ix); if (p.tipo !== 'gasto') continue;
+        if ((ix.ct.get(t.conta) || {}).tipo === 'cartao' && p.grupo !== 'parcelas') o.cartao -= t.valor;
+        if (p.grupo !== 'dia' || p.semDetalhe) continue;
+        const c = o.cat[t.categoria] || (o.cat[t.categoria] = { valor: 0, vezes: 0 }); c.valor -= t.valor; if (t.valor < 0) c.vezes++;
+      }
+      return o;
+    };
+    const a = juntar(mes, dia), b = temAnt ? juntar(ant, dia) : null, cheio = temAnt ? juntar(ant) : null, nomeAnt = MESES[ant.slice(5) - 1], zero = { valor: 0, vezes: 0 }, dicas = [];
+    for (const id in CORTES) {
+      const k = CORTES[id], x = a.cat[id] || zero, y = b ? b.cat[id] || zero : null, z = cheio ? cheio.cat[id] || zero : null;
+      const resto = z ? Math.max(0, z.valor - y.valor) : x.valor / dia * (dm - dia), restoN = z ? Math.max(0, z.vezes - y.vezes) : x.vezes / dia * (dm - dia), fecha = x.valor + resto, sobe = y ? x.valor - y.valor : 0;
+      if (x.valor <= 0 || fecha < 60) continue;
+      let economia = 0, acao = '';
+      if (k.um && Math.round(restoN) >= 1 && x.vezes + restoN >= 3) {
+        const menos = Math.min(Math.round(restoN), Math.max(1, Math.round((x.vezes + restoN) * k.parte))), eco = Math.floor(Math.min(resto, menos * fecha / (x.vezes + restoN)));
+        economia = eco; acao = ` Com ${menos} ${menos > 1 ? k.vs : k.um} a menos até o fim do mês, você economiza ${R0(eco)}.`;
+      } else if (resto > 0) { economia = Math.floor(Math.min(resto, fecha * k.parte)); acao = ` Gastando um pouco menos até lá, você economiza ${R0(economia)}.`; }
+      if (economia < 10) { economia = 0; acao = ''; }
+      if (!economia && sobe < 30) continue;
+      const comp = !y ? '' : Math.abs(sobe) < 10 ? `, quase o mesmo que em ${nomeAnt} até o dia ${dia}` : `, ${R0(Math.abs(sobe))} a ${sobe > 0 ? 'mais' : 'menos'} que em ${nomeAnt} até o dia ${dia}`;
+      const txt = `Já foram ${R0(x.valor)}${k.um ? ` em ${x.vezes} ${x.vezes > 1 ? k.vs : k.um}` : ''}${comp}.${resto >= 10 ? ` ${z ? `Se o fim do mês for como o de ${nomeAnt}` : 'No ritmo de agora'}, fecha em ${R0(fecha)}.` : ''}${acao}`;
+      dicas.push({ id, cat: id, nome: ix.cats.get(id).nome, economia, sobe, txt, como: k.como, limite: economia ? Math.ceil(((a.r.categorias[id] || 0) + resto - economia) / 10) * 10 : 0 });
+    }
+    dicas.sort((p, q) => q.economia - p.economia || q.sobe - p.sobe);
+    const total = soma(dicas, d => d.economia), renda = Math.max(a.r.entrou, rendaPrevista(S, mes)), parc = a.r.grupos.parcelas;
+    if (renda > 0 && a.cartao + parc >= renda * 0.3) {
+      const d = b ? a.cartao - b.cartao : 0;
+      dicas.push({ id: 'cartao', nome: 'Cartão de crédito', economia: 0, txt: `O cartão já levou ${Math.round((a.cartao + parc) / renda * 100)}% da renda do mês: ${R0(a.cartao)} em compras à vista e ${R0(parc)} em parcelas.${Math.abs(d) >= 30 ? ` À vista, são ${R0(Math.abs(d))} a ${d > 0 ? 'mais' : 'menos'} que em ${nomeAnt} até o dia ${dia}.` : ''}`, como: ['Para o que falta do mês, prefira débito ou Pix: o dinheiro sai na hora e fica mais fácil perceber.', 'Evite parcela nova agora. Ela já começa ocupando a renda do mês que vem.'] });
+    }
+    const juros = a.r.categorias.tarifas || 0;
+    if (juros >= 5) dicas.push({ id: 'tarifas', cat: 'tarifas', nome: 'Juros e tarifas', economia: 0, txt: `Já foram ${R0(juros)} neste mês. Esse dinheiro já saiu, mas dá para evitar no próximo.`, como: ['Veja nos lançamentos o que foi cobrado: fatura em atraso, cheque especial ou tarifa da conta.', 'Pague a fatura inteira e na data.'] });
+    return { atual: true, meses: a.r.lancamentos.length ? [mes] : [], ant: temAnt ? ant : '', dia, entrou: a.r.entrou, saiu: a.r.saiu, saiuAnt: b ? b.r.saiu : 0, total, dicas, semCategoria: a.r.saiu > 0 ? ((a.r.categorias.outros || 0) + a.r.semDetalhe) / a.r.saiu : 0 };
+  }
   function analise(S, hoje, fmt, n) {
+    if (n === 'atual') return analiseAtual(S, hoje, fmt);
     const R = fmt || (v => 'R$ ' + v.toFixed(2)), R0 = (v) => R(v).replace(/[,.]00$/, ''), ix = indice(S), mh = hoje.slice(0, 7);
     const primeiro = S.tx.reduce((m, t) => t.data < m ? t.data : m, '9999');
     const meses = []; for (let i = n || 3; i >= 1; i--) { const m = somaMes(mh, -i); if (primeiro <= m + '-07' && S.tx.some(t => t.data.slice(0, 7) === m)) meses.push(m); } // mês que começou pela metade fica fora
@@ -671,6 +713,7 @@
       const loja = [...x.lojas].sort((a, b) => b[1] - a[1])[0];
       if (loja && x.lojas.size > 1 && loja[1] / x.valor >= 0.4) txt += ` A maior parte foi em ${loja[0]}.`;
       if (q > 1) { const v = rs.map(r => r.categorias[id] || 0), i = v.indexOf(Math.min(...v)), mt = soma(v) / q; if (v[i] > 0 && v[i] <= mt * 0.85) txt += ` Em ${MESES[meses[i].slice(5) - 1]} foram ${R0(Math.round(v[i]))}: você já conseguiu gastar menos.`; }
+      if (q >= 6) { const v = rs.map(r => r.categorias[id] || 0), novo3 = soma(v.slice(-3)) / 3, antes = soma(v.slice(0, -3)) / (q - 3), dif = novo3 - antes; if (Math.abs(dif) >= 30 && Math.abs(dif) >= antes * 0.2) txt += ` Nos últimos 3 meses ${dif > 0 ? 'subiu' : 'caiu'}: de ${R0(Math.round(antes))} para ${R0(Math.round(novo3))} por mês.`; }
       dicas.push({ id, cat: id, nome: ix.cats.get(id).nome, economia, txt, como: k.como, limite: Math.max(10, Math.ceil((med(r => r.categorias[id] || 0) - economia) / 10) * 10) });
     }
     const juros = Math.floor(med(r => r.categorias.tarifas || 0));

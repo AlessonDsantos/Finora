@@ -149,3 +149,15 @@ test('análise: só meses completos, economia pela quantidade e sem cortar o que
   assert.match(a.dicas[0].txt, /10 pedidos .* 3 pedidos a menos/);
   assert.equal(N.analise(base({ tx: [] }), '2026-12-19').dicas.length, 0);
 });
+test('análise do mês atual: compara até o mesmo dia e estima o resto pelo mês passado', () => {
+  const l = []; for (let i = 1; i <= 10; i++) l.push(tx('b', '2026-11-' + String(i * 3).padStart(2, '0'), -50, 'IFOOD', 'delivery')); // 6 até o dia 19, 4 depois
+  for (let i = 1; i <= 8; i++) l.push(tx('b', '2026-12-' + String(i * 2).padStart(2, '0'), -50, 'IFOOD', 'delivery')); l.push(tx('b', '2026-11-01', -10, 'X', 'outros'));
+  const a = N.analise(base({ tx: l }), '2026-12-19', null, 'atual'), d = a.dicas[0];
+  assert.equal(a.ant, '2026-11'); assert.equal(a.saiu, 400); assert.equal(a.saiuAnt, 310); assert.equal(d.economia, 200); assert.equal(d.limite, 400);
+  assert.match(d.txt, /400.00|400/); assert.match(d.txt, /100.* a mais que em novembro até o dia 19/); assert.match(d.txt, /fecha em R\$ 600/);
+});
+test('análise longa: só conta os meses que existem e mostra a tendência', () => {
+  const l = []; ['06', '07', '08', '09', '10', '11'].forEach((m, k) => { for (let i = 1; i <= 5; i++) l.push(tx('b', `2026-${m}-0${i}`, k < 3 ? -20 : -60, 'IFOOD', 'delivery')); });
+  const S = base({ tx: l }); assert.equal(N.analise(S, '2026-12-19', null, 12).meses.length, 6); assert.match(N.analise(S, '2026-12-19', null, 6).dicas[0].txt, /subiu: de R\$ 100 para R\$ 300/);
+  assert.equal(N.analise(S, '2026-12-19', null, 3).meses.length, 3);
+});

@@ -64,7 +64,7 @@ Quem administra o Firebase consegue ver os lançamentos de todos os usuários pe
 
 ## Onde dá para economizar
 
-- Usa até 3 meses completos antes do atual; mês que começou pela metade fica fora.
+- Períodos: mês atual (comparado com o anterior até o mesmo dia), 3 meses, 6 meses e 1 ano. Os três últimos usam só meses completos; mês que começou pela metade fica fora.
 - Sugere corte só em delivery, restaurantes, lazer, compras, transporte, mercado, juros e tarifas. A parte sugerida de cada um está em `CORTES`, em `js/nucleo.js`.
 - Cartão, assinaturas e Pix para pessoas recebem dicas, sem valor somado na economia.
 - O cálculo é por regras, no aparelho. Nenhum dado vai para serviço de inteligência artificial.
