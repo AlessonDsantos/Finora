@@ -115,6 +115,27 @@
     return { banco: 'santander', cartao: true, vence: venc, creditos: cred, lancamentos: out, confere: dito ? { ok: Math.abs(lido - dito) < 0.02, lido, dito } : null };
   }
 
+  // ---------- Caixa, conta ----------
+  function caixaConta(ls) {
+    const NOMES = [['data', /^data mov/], ['doc', /^nr\.? ?doc/], ['hist', /^historico/], ['fav', /^favorecido/], ['cpf', /^cpf/], ['valor', /^valor$/], ['saldo', /^saldo$/]];
+    let col = null, ult = null, antes = null, fim = null; const out = [];
+    for (const l of ls) {
+      const cab = NOMES.map(([n, re]) => [n, l.itens.find(i => re.test(lim(i.t)))]).filter(x => x[1]);
+      if (cab.length >= 4 && cab.some(x => x[0] === 'valor')) { col = cab.map(([n, i]) => [n, i.x]); ult = null; continue; }
+      if (/^saldo anterior/.test(lim(l.t))) { const d = l.itens.find(i => ehDin(i.t)); if (d && antes == null) antes = num(d.t); continue; }
+      if (!col) continue;
+      const c = {}; for (const i of l.itens) { const k = col.filter(x => x[1] <= i.x + 8).pop() || col[0]; c[k[0]] = c[k[0]] ? c[k[0]] + ' ' + i.t : i.t; }
+      const m = /^(\d{2})\/(\d{2})\/(\d{4})/.exec(c.data || ''), dia = m && iso(+m[3], +m[2], +m[1]), hist = (c.hist || '').trim();
+      if (!dia) { if (ult && !c.valor && !c.saldo && !c.data && ult._y - l.y < 14 && l.pag === ult._p) { if (hist) ult.hist += ' ' + hist; if (c.fav) ult.fav += ' ' + c.fav; ult._y = l.y; } else ult = null; continue; }
+      const s = num(c.saldo); if (isFinite(s) && (!fim || dia > fim.dia)) fim = { dia, s }; // a lista vem do mais novo para o mais antigo
+      ult = null; const v = num(c.valor); if (/^saldo/.test(lim(hist)) || !v) continue;
+      ult = { data: dia, valor: v, hist, fav: c.fav || '', _y: l.y, _p: l.pag }; out.push(ult);
+    }
+    out.forEach(x => { x.desc = (x.hist + ' ' + x.fav).trim() || 'Sem descrição'; });
+    const t = N.arred((antes || 0) + N.soma(out, x => x.valor));
+    return { banco: 'caixa', cartao: false, vazio: !!col && !out.length, lancamentos: out, confere: antes != null && fim ? { ok: Math.abs(t - fim.s) < 0.02, lido: t, dito: fim.s, saldo: true } : null };
+  }
+
   // ---------- Outros bancos ----------
   function geral(ls, hoje) {
     const txt = lim(ls.map(l => l.t).join('\n').replace(/\n/g, ' ')), cartao = /fatura/.test(txt) && /(pagamento minimo|limite (total|de credito|disponivel)|total a pagar|total d(a|esta) fatura)/.test(txt);
@@ -159,7 +180,7 @@
     return { ...base, lancamentos: out, semSinal };
   }
   // Retrato do formato, sem os dados: letras viram "a", números viram "9". Só ficam palavras comuns de extrato.
-  const COMUNS = /^(data|descricao|historico|lancamentos?|valor|saldo|documento|movimentac\w*|movimento|credito|debito|entradas?|saidas?|total|fatura|vencimento|pagamento|detalhamento|transacoes|transacao|compras?|parcelas?|parcela|pix|enviado|enviada|recebido|recebida|transferencia|extrato|conta|corrente|cartao|periodo|anterior|final|inicial|dia|do|da|de|em|a|e|no|r|us|rs|jan\w*|fev\w*|mar|marco|abr|abril|mai|maio|jun|junho|jul|julho|ago|agosto|set|setembro|out|outubro|nov|novembro|dez|dezembro|segunda|terca|quarta|quinta|sexta|sabado|domingo|feira|hoje|santander|nubank|nu|itau|bradesco|inter|caixa|brasil|c6|picpay|mercado|pago)$/;
+  const COMUNS = /^(mov|nr|doc|complemento|favorecido|cpf|cnpj|data|descricao|historico|lancamentos?|valor|saldo|documento|movimentac\w*|movimento|credito|debito|entradas?|saidas?|total|fatura|vencimento|pagamento|detalhamento|transacoes|transacao|compras?|parcelas?|parcela|pix|enviado|enviada|recebido|recebida|transferencia|extrato|conta|corrente|cartao|periodo|anterior|final|inicial|dia|do|da|de|em|a|e|no|r|us|rs|jan\w*|fev\w*|mar|marco|abr|abril|mai|maio|jun|junho|jul|julho|ago|agosto|set|setembro|out|outubro|nov|novembro|dez|dezembro|segunda|terca|quarta|quinta|sexta|sabado|domingo|feira|hoje|santander|nubank|nu|itau|bradesco|inter|caixa|brasil|c6|picpay|mercado|pago)$/;
   const retrato = (pags) => pags.slice(0, 4).map(p => `[página ${p.n}, largura ${Math.round(p.w)}]\n` + linhasDe(p.itens, -1e4, 1e4).slice(0, 70).map(l => Math.round(l.y) + ': ' + l.itens.map(i => `${Math.round(i.x)}|` + i.t.replace(/[A-Za-zÀ-ÿ]+|\d/g, w => /\d/.test(w) ? '9' : COMUNS.test(lim(w)) ? w : 'a'.repeat(Math.min(w.length, 6)))).join('  ')).join('\n')).join('\n\n');
 
   // pags: [{ n, w, itens: [{ x, y, w, t }] }]
@@ -168,9 +189,10 @@
     if (txt.length < 40) return { formato: 'pdf', semTexto: true, lancamentos: [], txt: '' };
     if (/total de (entradas|saidas)/.test(txt) && /\bnu (pagamentos|financeira)|nubank/.test(txt)) r = nubankConta(ls);
     else if (/\btransacoes de \d{2} [a-z]{3}\b/.test(txt) && /\bnu (pagamentos|financeira)|nubank/.test(txt)) r = nubankFatura(ls);
+    else if (/data mov/.test(txt) && /nr\.? ?doc/.test(txt) && /historico/.test(txt)) r = caixaConta(ls);
     else if (/detalhamento da fatura/.test(txt)) r = santanderFatura(pags, ls);
     else if (/santander/.test(txt) && /movimento ?\(r\$\)/.test(txt)) r = santanderConta(ls);
-    if (!r || !r.lancamentos.length) { let g = geral(ls, hoje); if (!g.lancamentos.length) g = solta(ls, hoje); if (g.lancamentos.length) { r = g; if (/santander/.test(txt)) r.banco = 'santander'; else if (/nubank|nu pagamentos/.test(txt)) r.banco = 'nubank'; } else r = r || g; }
+    if (!r || (!r.lancamentos.length && !r.vazio)) { let g = geral(ls, hoje); if (!g.lancamentos.length) g = solta(ls, hoje); if (g.lancamentos.length) { r = g; if (/santander/.test(txt)) r.banco = 'santander'; else if (/nubank|nu pagamentos/.test(txt)) r.banco = 'nubank'; } else r = r || g; }
     r.lancamentos = r.lancamentos.filter(x => x.data && isFinite(x.valor) && x.valor).map(x => ({ data: x.data, valor: N.arred(x.valor), desc: x.desc.replace(/\s+/g, ' ').trim().slice(0, 160), extId: null, ...(x.parcela ? { parcela: x.parcela } : {}) }));
     return { formato: 'pdf', txt: '', ...r };
   }
@@ -184,8 +206,8 @@
       const doc = await tarefa.promise, pags = [];
       if (doc.numPages > 150) throw new Error('Este PDF tem páginas demais para um extrato.');
       for (let n = 1; n <= doc.numPages; n++) {
-        const p = await doc.getPage(n), [x0, y0, x1] = p.view, c = await p.getTextContent();
-        pags.push({ n, w: x1 - x0, itens: c.items.filter(i => i.str).map(i => ({ x: i.transform[4] - x0, y: i.transform[5] - y0, w: i.width, t: i.str })) }); p.cleanup();
+        const p = await doc.getPage(n), vp = p.getViewport({ scale: 1 }), m = vp.transform, k = 595 / Math.min(vp.width, vp.height), c = await p.getTextContent(); // já desvira página girada e iguala o tamanho
+        pags.push({ n, w: vp.width * k, itens: c.items.filter(i => i.str).map(i => { const [, , , , x, y] = i.transform; return { x: (m[0] * x + m[2] * y + m[4]) * k, y: (vp.height - (m[1] * x + m[3] * y + m[5])) * k, w: i.width * k * (p.userUnit || 1), t: i.str }; }) }); p.cleanup();
       }
       return pags;
     } catch (x) { if (x && x.name === 'PasswordException') { const y = new Error('senha'); y.senha = senha ? 'errada' : 'falta'; throw y; } throw x; }

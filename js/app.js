@@ -392,7 +392,7 @@
   }
 
   // ---------- Importar arquivo ----------
-  const NOVAS = [['Nubank conta', 'banco'], ['Nubank cartão', 'cartao'], ['Santander conta', 'banco'], ['Santander cartão', 'cartao'], ['Outra conta', 'banco'], ['Outro cartão', 'cartao']];
+  const NOVAS = [['Nubank conta', 'banco'], ['Nubank cartão', 'cartao'], ['Santander conta', 'banco'], ['Santander cartão', 'cartao'], ['Caixa conta', 'banco'], ['Outra conta', 'banco'], ['Outro cartão', 'cartao']];
   function escolherArquivo(aceita, fn) { const i = document.createElement('input'); i.type = 'file'; i.accept = aceita; i.onchange = () => i.files[0] && fn(i.files[0]); i.click(); }
   async function lerArquivo(arq) {
     if (arq.size > 8e6) return recado('Arquivo muito grande para um extrato. O limite é 8 MB.');
@@ -419,6 +419,7 @@
     pdfEspera = null; const r = LeitorPDF.interpretar(pags, hoje);
     if (r.semTexto) return mostra('Este PDF é uma imagem', '<p>Ele foi escaneado ou é uma foto, então não há texto para ler. Baixe o PDF original no app ou site do banco, ou exporte em OFX ou CSV.</p>');
     pendenteImp = { nome, ...r }; retratoPDF = LeitorPDF.retrato(pags);
+    if (r.vazio) return mostra('Nenhum lançamento no período', '<p>Li o extrato, mas ele só tem linhas de saldo. No banco, escolha um período maior, como o mês inteiro.</p>');
     if (!r.lancamentos.length) return mostra('Não reconheci este formato', `<p>Abri o PDF, mas não consegui separar data, nome e valor. Se o banco oferecer OFX ou CSV, use um deles.</p><p>Para o app aprender este formato, copie o modelo abaixo e envie para quem cuida do Finora. <b>Letras viram “a” e números viram “9”</b>, então nomes, valores e documentos não aparecem.</p><textarea class="retrato" readonly aria-label="Modelo do arquivo, sem os seus dados">${e(retratoPDF)}</textarea><div class="linha-bt"><button type="button" class="bt forte" data-acao="copiar-retrato">Copiar modelo</button></div>`);
     formImportar(); return false;
   }
@@ -448,7 +449,7 @@
     const p = pendenteImp, l = p.lancamentos, ds = l.map(x => x.data).sort(), nm = N.semAcento(p.nome).toLowerCase();
     const pdf = p.formato === 'pdf', cart = pdf ? !!p.cartao : p.cartao || /fatura|cartao|credit/.test(nm), banco = pdf ? p.banco : /santander/.test(nm + p.txt.slice(0, 3000).toLowerCase()) ? 'santander' : /nubank|nu_|nu pagamentos/.test(nm + p.txt.slice(0, 3000).toLowerCase()) || /title/.test(p.txt.slice(0, 60)) ? 'nubank' : '';
     const casa = (n, t) => (t === 'cartao') === cart && (!banco || N.semAcento(n).toLowerCase().includes(banco));
-    const outro = pdf && !banco, ex = outro ? null : S.contas.find(c => casa(c.nome, c.tipo)), nv = ex ? -1 : outro ? (cart ? 5 : 4) : Math.max(0, NOVAS.findIndex(x => casa(x[0], x[1])));
+    const outro = pdf && !banco, ex = outro ? null : S.contas.find(c => casa(c.nome, c.tipo)), nv = ex ? -1 : outro ? NOVAS.findIndex(x => x[0] === (cart ? 'Outro cartão' : 'Outra conta')) : Math.max(0, NOVAS.findIndex(x => casa(x[0], x[1])));
     const mf = /(\d{4}-\d{2})-\d{2}/.exec(p.nome);
     p.mesSugerido = p.vence ? p.vence.slice(0, 7) : mf ? mf[1] : null;
     abrir('Importar lançamentos', `<p><b>${l.length} lançamentos</b>, de ${ds[0].split('-').reverse().join('/')} a ${ds[ds.length - 1].split('-').reverse().join('/')}.</p>${avisoPDF(p)}

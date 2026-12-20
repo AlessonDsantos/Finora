@@ -35,3 +35,9 @@ test('formatos soltos: data em linha própria, nome acima do valor, e retrato se
   assert.deepEqual(ver(L.interpretar(p, H)), ['2026-11-14 50 Joana Prado', '2026-11-14 -12.3 Compra Padaria']);
   const r = L.retrato(p); assert.doesNotMatch(r, /Joana|Prado|Padaria|50,00|12,30/); assert.match(r, /Pix enviado/); assert.match(r, /R\$ 99,99/);
 });
+test('Caixa conta: colunas pelo cabeçalho, C e D no valor, saldo do dia fora', () => {
+  const p = [pag(1, [780, [27, 'Extrato da conta']], [690, [336, 'SALDO ANTERIOR'], [530, 'R$ 0,69 C']], [630, [27, 'Data Mov.'], [124, 'Nr. Doc'], [164, 'Histórico/Complemento'], [336, 'Favorecido'], [416, 'CPF/CNPJ'], [479, 'Valor'], [530, 'Saldo']],
+    [600, [27, '19/12/2026 - 14:11:21'], [124, '191411'], [164, 'PIX RECEBIDO'], [336, 'Loja Exemplo'], [416, '**109.452/0***'], [479, '515,00 C'], [530, '1.415,69 C']], [570, [27, 'Lançamentos']], [550, [27, '21/12/2026 - 00:00:00'], [124, '000000'], [164, 'SALDO DIA'], [479, '0,00 C'], [530, '1.415,69 C']],
+    [520, [27, '17/12/2026 - 09:00:00'], [124, '170900'], [164, 'PIX ENVIADO'], [336, 'Ana'], [479, '99,31 D'], [530, '900,69 C']], [490, [27, '16/12/2026 - 09:00:00'], [124, '1'], [164, 'CRED SALARIO'], [479, '999,31 C'], [530, '1.000,00 C']])];
+  const r = L.interpretar(p, H); assert.deepEqual(ver(r), ['2026-12-19 515 PIX RECEBIDO Loja Exemplo', '2026-12-17 -99.31 PIX ENVIADO Ana', '2026-12-16 999.31 CRED SALARIO']); assert.equal(r.banco, 'caixa'); assert.equal(r.confere.ok, true);
+});
