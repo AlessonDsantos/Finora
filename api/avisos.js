@@ -78,13 +78,20 @@ function mensagem(l) {
   const passou = l.some(x => x.nivel === 100);
   return { titulo: passou ? 'Limite atingido' : 'Limite perto do fim', texto: l.slice(0, 4).map(f).join(' ') + (l.length > 4 ? ` E mais ${l.length - 4}.` : '') };
 }
-async function verificar(p, mes) {
-  const d = await carregar(p.uid); if (!d || !N.limitesDoMes(d.S, mes).length) return 0;
+// Uma notificação por conta, para dar para responder nela mesma. Acima de 4, as outras vão em uma só.
+function cobrancas(l, hoje) {
+  const dia = (d) => d.slice(8) + '/' + d.slice(5, 7), m = l.slice(0, 4).map(x => ({ titulo: `Você já pagou ${x.nome}?`, texto: (x.quando === hoje ? (x.adiada ? 'Você disse que pagaria hoje.' : 'Vence hoje.') : `${x.adiada ? 'Você disse que pagaria em' : 'Era para'} ${dia(x.quando)}.`) + ' Toque para responder.', pagar: x.k }));
+  if (l.length > 4) m.push({ titulo: `E mais ${l.length - 4} para conferir`, texto: 'Abra o Finora para dizer se já pagou.' });
+  return m;
+}
+async function verificar(p, hoje) {
+  const mes = hoje.slice(0, 7), d = await carregar(p.uid); if (!d || !(N.limitesDoMes(d.S, mes).length || N.perguntas(d.S, hoje).length)) return 0;
   await atualizar(p.uid, d.S);
-  const a = N.alertasNovos(d.S, mes, d.vistos); if (!a.novos.length) return 0;
+  const a = N.alertasNovos(d.S, mes, d.vistos), q = N.novasPerguntas(d.S, hoje, d.vistos), msgs = cobrancas(q.novas, hoje); if (a.novos.length) msgs.unshift(mensagem(a.novos)); if (!msgs.length) return 0;
+  a.vistos.contas = q.contas;
   let ok = 0;
   for (const { id, sub } of p.subs) {
-    try { await enviar(sub, mensagem(a.novos)); ok++; } catch (e) {
+    try { for (const m of msgs) { await enviar(sub, m); ok++; } } catch (e) {
       if (e.statusCode === 404 || e.statusCode === 410) await fs(`/usuarios/${encodeURIComponent(p.uid)}?updateMask.fieldPaths=${encodeURIComponent('push.`' + id.replace(/[^\w-]/g, '') + '`')}`, { method: 'PATCH', body: JSON.stringify({ fields: {} }) }).catch(() => {}); // aparelho desinstalou
       else console.error('Aviso não saiu:', e.statusCode || e.message);
     }
@@ -103,9 +110,9 @@ module.exports = async (req, res) => {
   try {
     if (req.method === 'GET') {
       if (!autorizado(req)) return res.status(401).json({ erro: 'Não autorizado.' });
-      const mes = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' }).slice(0, 7), l = await assinantes();
+      const hoje = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' }), l = await assinantes();
       let enviados = 0, falhas = 0;
-      for (let i = 0; i < l.length; i += 5) for (const r of await Promise.allSettled(l.slice(i, i + 5).map(p => verificar(p, mes)))) { if (r.status === 'fulfilled') enviados += r.value; else { falhas++; console.error('Pessoa não verificada:', r.reason && r.reason.message); } }
+      for (let i = 0; i < l.length; i += 5) for (const r of await Promise.allSettled(l.slice(i, i + 5).map(p => verificar(p, hoje)))) { if (r.status === 'fulfilled') enviados += r.value; else { falhas++; console.error('Pessoa não verificada:', r.reason && r.reason.message); } }
       return res.status(200).json({ pessoas: l.length, enviados, falhas });
     }
     if (req.method !== 'POST') return res.status(405).json({ erro: 'Método não aceito.' });
@@ -114,7 +121,7 @@ module.exports = async (req, res) => {
     if (corpo.acao === 'chave') return res.status(200).json({ chave: vapid().publicKey, diario: (process.env.CRON_SECRET || '').trim().length >= 16 && !!process.env.FIREBASE_SERVICE_ACCOUNT });
     if (corpo.acao === 'testar') {
       if (!subValida(corpo.sub)) throw new Erro(400, 'Este navegador usa um serviço de avisos que não reconheço.');
-      try { await enviar(corpo.sub, { titulo: 'Avisos ligados', texto: 'O Finora avisa aqui quando um limite estiver perto ou for atingido.' }); } catch (e) { throw new Erro(502, 'O serviço de avisos recusou (' + (e.statusCode || 'sem resposta') + '). Desative e ative de novo.'); }
+      try { await enviar(corpo.sub, { titulo: 'Avisos ligados', texto: 'O Finora avisa aqui quando um limite estiver perto e no dia de pagar uma conta.' }); } catch (e) { throw new Erro(502, 'O serviço de avisos recusou (' + (e.statusCode || 'sem resposta') + '). Desative e ative de novo.'); }
       return res.status(200).json({ ok: true });
     }
     throw new Erro(400, 'Ação desconhecida.');
@@ -123,4 +130,4 @@ module.exports = async (req, res) => {
     res.status(e.status || 500).json({ erro: e instanceof Erro ? e.message : 'Falha inesperada no servidor.' });
   }
 };
-module.exports._teste = { trocar: (w) => { webpush = w; }, subValida, vapid, mensagem };
+module.exports._teste = { trocar: (w) => { webpush = w; }, subValida, vapid, mensagem, cobrancas };

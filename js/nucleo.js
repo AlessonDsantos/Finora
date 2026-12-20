@@ -125,7 +125,7 @@
     ['transporte', /\bUBER\b|\b99\b|99 ?APP|99 ?POP|99 ?TAXI|CABIFY|POSTO|SHELL|IPIRANGA|PETROBRAS|COMBUST|AUTO ?POSTO|ESTACIONA|ZONA AZUL|SEM PARAR|VELOE|CONECTCAR|METRO\b|BILHETE|SPTRANS|CPTM|PEDAGIO|OFICINA|AUTOPEC/],
     ['mercado', /MERCADO(?! ?(PAGO|LIVRE|\*))|SUPERM|ATACAD|ASSAI|CARREFOUR|EXTRA HIPER|PAO DE ACUCAR|HORTIFRUTI|SACOLAO|ACOUGUE|QUITANDA|MINUTO PA|OXXO|MERCEARIA|SONDA|TENDA AT|ROLDAO/],
     ['saude', /DROGA|FARMA|PAGUE MENOS|HOSPITAL|CLINICA|LABORATORIO|ODONTO|DENTISTA|UNIMED|AMIL\b|PSICO|OTICA|MEDIC/],
-    ['contas', /ENEL|SABESP|CPFL|LIGHT\b|CEMIG|COPEL|CELESC|COMGAS|ENERGIA|SANEAMENTO|VIVO\b|\bTIM\b|CLARO\b|\bOI\b|NET ?SERV|INTERNET|TELEFON|FIBRA/],
+    ['contas', /\bCONTA DE (LUZ|AGUA|GAS|CELULAR|TELEFONE)|^(LUZ|AGUA|GAS|CELULAR)$|ENEL|SABESP|CPFL|LIGHT\b|CEMIG|COPEL|CELESC|COMGAS|ENERGIA|SANEAMENTO|VIVO\b|\bTIM\b|CLARO\b|\bOI\b|NET ?SERV|INTERNET|TELEFON|FIBRA/],
     ['moradia', /ALUGUEL|CONDOMINIO|IMOBILIARIA|QUINTO ?ANDAR|IPTU/],
     ['emprestimo', /EMPRESTIMO|FINANCIAMENTO|CONSORCIO|CREDIARIO|PREST(ACAO)? (CASA|VEICULO)|CONSIGNADO/],
     ['seguros', /SEGURO|SEGURADORA|IPVA|LICENCIAMENTO|\bDARF\b|\bDAS\b|RECEITA FEDERAL|PORTO ?SEG/],
@@ -147,6 +147,8 @@
     [/shopping|clothing|electronics|houseware|online/i, 'compras'], [/leisure|travel|hotel|gaming|ticket|entertainment/i, 'lazer']
   ];
 
+  // Mercado Livre, Mercado Pago e Mercado Bitcoin não são supermercado, nem quando o banco corta o nome
+  const LIVRE = /\bMERCADO[ *]*L(I(V(RE?)?)?)?(?![A-Z])|MERCADO[ *]*LIVRE|\bMELI\b/, PAGO = /\bMERCADO[ *]*P(A(GO?)?)?(?![A-Z])|MERCADO[ *]*PAGO|\bMERC ?PAGO|MERCADO[ *]*BITCOIN/g;
   function classificar(S, tx, conta) {
     const k = semAcento(tx.desc).toUpperCase(), ch = chave(tx.desc);
     const cartao = conta && conta.tipo === 'cartao';
@@ -159,8 +161,9 @@
       const c = DO_PLUGGY.find(x => x[0].test(tx.catBanco));
       if (c && ['fatura', 'transferencia', 'salario'].includes(c[1]) && !(cartao && c[1] !== 'fatura')) return c[1];
     }
+    const semPago = k.replace(PAGO, ' '), naoFeira = LIVRE.test(k) || (semPago !== k && !/MERCAD|SUPERM|ATACAD|ACOUGUE|HORTIFRUTI/.test(semPago));
     for (const [id, re] of PALAVRAS) {
-      if (!re.test(k)) continue;
+      if (id === 'mercado' ? naoFeira || !re.test(semPago) : !(re.test(k) || (id === 'compras' && LIVRE.test(k)))) continue;
       if (tx.valor > 0 && !['fatura', 'guardado', 'estorno'].includes(id)) continue;
       if (id === 'fatura' && /PAGAMENTO RECEBIDO|INCLUSAO|ANTECIPADO/.test(k) && !cartao) continue;
       if (id === 'fatura' && cartao && tx.valor < 0) continue;
@@ -170,7 +173,7 @@
       if (cartao) return 'estorno';
       return /SALARIO|FOLHA|PROVENTO|REMUNERACAO|PAGTO SAL|CREDITO DE SAL/.test(k) ? 'salario' : 'entradas';
     }
-    if (tx.catBanco) { const c = DO_PLUGGY.find(x => x[0].test(tx.catBanco)); if (c) return c[1]; }
+    if (tx.catBanco) { const c = DO_PLUGGY.find(x => x[0].test(tx.catBanco)); if (c && !(c[1] === 'mercado' && naoFeira)) return c[1]; }
     if (!cartao && /\bPIX\b|TRANSFERENCIA|\bTED\b|\bDOC\b/.test(k)) return 'pessoas';
     return 'outros';
   }
@@ -353,7 +356,7 @@
   function visao(S, pid) {
     const eu = (S.titulares || []).find(t => t.id === pid); if (!eu) return S;
     const dono = new Map(S.contas.map(c => [c.id, donoDaConta(S, c.id)]));
-    const V = { ...S, pessoa: pid, contas: S.contas.filter(c => dono.get(c.id) === pid), tx: S.tx.filter(t => dono.get(t.conta) === pid), limites: {}, config: { ...S.config, renda: +eu.renda || 0 }, entre: new Map() };
+    const V = { ...S, todasTx: S.tx, pessoa: pid, contas: S.contas.filter(c => dono.get(c.id) === pid), tx: S.tx.filter(t => dono.get(t.conta) === pid), limites: {}, config: { ...S.config, renda: +eu.renda || 0 }, entre: new Map() };
     const transf = S.tx.filter(t => t.categoria === 'transferencia' && !t.ignorar), usados = new Set(), minhas = transf.filter(t => dono.get(t.conta) === pid);
     const parDe = (t, serve) => transf.find(x => x !== t && !usados.has(x) && x.conta !== t.conta && serve(dono.get(x.conta)) && Math.abs(x.valor + t.valor) < 0.005 && difDias(x.data, t.data) <= 1);
     const nomeDe = (p) => semAcento(p.nome).toUpperCase().replace(/\s+/g, ' ').trim(), outros = S.titulares.filter(p => p.id !== pid && nomeDe(p).includes(' '));
@@ -371,12 +374,14 @@
       const com = nome || (par && dono.get(par.conta)); if (com) V.entre.set(t.id, com);
     }
     V.recorrentes = (S.recorrentes || []).filter(r => r.titular ? r.titular === pid : V.tx.some(t => recorrenteDe({ ...V, recorrentes: [r] }, t)));
+    V.compromissos = (S.compromissos || []).filter(c => !c.titular || c.titular === pid);
     V.parcelamentos = (S.parcelamentos || []).filter(p => (p.titular || dono.get(p.conta)) === pid);
     return V;
   }
 
   function recorrenteDe(S, t) {
     if (t.valor >= 0 || (t.parcela && t.parcela.total > 1)) return null;
+    const marcado = t.rec && (S.recorrentes || []).find(r => r.id === t.rec); if (marcado) return marcado;
     const ch = chave(t.desc);
     return (S.recorrentes || []).find(r => {
       if (r.titular && donoDaConta(S, t.conta) !== r.titular) return false;
@@ -425,7 +430,7 @@
       else if (p.tipo === 'gasto') {
         r.grupos[p.grupo] -= t.valor;
         r.categorias[t.categoria] = arred((r.categorias[t.categoria] || 0) - t.valor);
-        if (p.rec) r.recsVistos.add(p.rec.id);
+        if (p.rec && (!t.recMes || t.recMes === mes)) r.recsVistos.add(p.rec.id);
         if (p.semDetalhe) r.semDetalhe -= t.valor;
       }
     }
@@ -440,7 +445,7 @@
   // ---------- Parcelas ----------
   function parcelamentos(S, hoje) {
     const ix = indice(S), grupos = [], mesHoje = hoje.slice(0, 7);
-    const txs = S.tx.filter(t => t.parcela && t.parcela.total > 1 && t.valor < 0 && !t.ignorar)
+    const txs = S.tx.filter(t => t.parcela && t.parcela.total > 1 && t.valor < 0 && !t.ignorar && !t.parc)
       .sort((a, b) => a.parcela.n - b.parcela.n || a.data.localeCompare(b.data));
     for (const t of txs) {
       const inicio = somaMes(mesDe(S, t, ix), 1 - t.parcela.n), v = -t.valor, k = chave(t.desc);
@@ -451,7 +456,7 @@
     }
     for (const p of S.parcelamentos || []) {
       const jaTem = grupos.some(g => g.auto && g.total === p.total && Math.abs(g.valor - p.valor) <= Math.max(0.1, p.valor * 0.02) && Math.abs(difMes(g.inicio, p.inicio)) <= 1);
-      if (!jaTem) grupos.push({ id: p.id, nome: p.nome, conta: p.conta, total: p.total, valor: p.valor, inicio: p.inicio, vistas: new Set(), meses: new Set(), auto: false });
+      if (!jaTem) grupos.push({ id: p.id, nome: p.nome, conta: p.conta, total: p.total, valor: p.valor, inicio: p.inicio, vistas: new Set(), meses: new Set((S.todasTx || S.tx).filter(t => t.parc === p.id && !t.ignorar).map(t => somaMes(p.inicio, t.parcela.n - 1))), auto: false, dia: p.dia, perguntar: p.perguntar, criado: p.criado });
     }
     return grupos.map(g => {
       const fim = somaMes(g.inicio, g.total - 1);
@@ -563,19 +568,63 @@
   }
   function informarReserva(S, total, hoje) { S.reserva = { ...(S.reserva || {}), desde: hoje, base: arred(total - movimentoReserva(S, hoje)) }; }
 
-  function aVencer(S, hoje) { // o que ainda vai cair neste mês
-    const mes = hoje.slice(0, 7), r = resumo(S, mes), out = [];
-    for (const rec of S.recorrentes || []) {
-      if (rec.inativo || r.recsVistos.has(rec.id)) continue;
-      out.push({ nome: rec.nome, valor: rec.valor, data: mes + '-' + p2(Math.min(+rec.dia || 1, diasNoMes(mes))), tipo: rec.tipo });
+  // ---------- O que ainda falta pagar ----------
+  // Cada conta tem uma chave: r = conta ou assinatura do mês, p = parcela do mês, c = conta avulsa. "baixas" guarda a resposta: pago, não vai pagar ou nova data.
+  const soManual = (S) => !(S.conexoes || []).length && !(S.todasTx || S.tx).some(t => t.origem !== 'manual');
+  const somaDias = (d, n) => new Date(Date.parse(d + 'T12:00:00Z') + n * 864e5).toISOString().slice(0, 10);
+  function agenda(S, hoje) {
+    const mes = hoje.slice(0, 7), ant = somaMes(mes, -1), todas = S.todasTx || S.tx, baixas = S.baixas || {}, manual = soManual(S), out = [], ct = indice(S).ct;
+    const vence = (m, d) => m + '-' + p2(Math.min(+d || diasNoMes(m), diasNoMes(m)));
+    const por = (o, pergunta, criado) => {
+      const b = baixas[o.k] || {}; if (b.s === 'nao' || (b.s === 'pago' && todas.some(t => t.id === b.tx))) return;
+      const pode = pergunta == null ? manual : !!pergunta, nova = !criado || o.data >= criado;
+      if (o.mes === ant && !b.q && !(pode && criado && nova)) return; // do mês passado, só o que a pessoa pediu para cobrar
+      out.push({ ...o, quando: b.q || o.data, adiada: !!b.q, perguntar: pode && (nova || !!b.q) });
+    };
+    const recs = (S.recorrentes || []).filter(r => !r.inativo), grupos = parcelamentos(S, hoje);
+    for (const m of [ant, mes]) {
+      const r = recs.length ? resumo(S, m) : null;
+      for (const rec of recs) if (!r.recsVistos.has(rec.id) && !(rec.desde > m)) por({ k: `r:${rec.id}:${m}`, mes: m, ref: rec, nome: rec.nome, valor: +rec.valor, data: vence(m, rec.dia || 1), tipo: rec.tipo }, rec.perguntar, rec.criado);
+      for (const g of parcelasNoMes(grupos, m)) {
+        if (g.meses.has(m) || (g.auto && m === ant)) continue;
+        const c = ct.get(g.conta), n = difMes(g.inicio, m) + 1, o = { mes: m, nome: `${g.nome} (${n}/${g.total})`, valor: g.valor, data: vence(m, g.dia || (c && c.vence)), tipo: 'parcelas' };
+        if (g.auto) out.push({ ...o, quando: o.data, adiada: false, perguntar: false });
+        else por({ ...o, k: `p:${g.id}:${m}`, ref: (S.parcelamentos || []).find(p => p.id === g.id), n }, g.perguntar, g.criado);
+      }
     }
-    const ct = indice(S).ct;
-    for (const g of parcelasNoMes(parcelamentos(S, hoje), mes)) {
-      if (g.meses.has(mes)) continue;
-      const c = ct.get(g.conta);
-      out.push({ nome: `${g.nome} (${g.atual}/${g.total})`, valor: g.valor, data: mes + '-' + p2(Math.min((c && +c.vence) || diasNoMes(mes), diasNoMes(mes))), tipo: 'parcelas' });
+    for (const c of S.compromissos || []) {
+      const pal = semAcento(c.nome).toUpperCase().split(/[^A-Z]+/).filter(x => x.length >= 4); // já chegou pelo banco ou por arquivo
+      if (todas.some(t => t.origem !== 'manual' && t.valor < 0 && Math.abs(t.valor + c.valor) < 0.005 && difDias(t.data, c.data) <= 5 && pal.some(x => semAcento(t.desc).toUpperCase().includes(x)))) continue;
+      por({ k: 'c:' + c.id, mes: c.data.slice(0, 7), ref: c, nome: c.nome, valor: +c.valor, data: c.data, tipo: 'avulsa' }, c.perguntar !== false, null);
     }
-    return out.sort((a, b) => a.data.localeCompare(b.data));
+    return out.sort((a, b) => a.quando.localeCompare(b.quando) || a.nome.localeCompare(b.nome));
+  }
+  const aVencer = (S, hoje) => agenda(S, hoje).filter(x => x.quando.slice(0, 7) <= hoje.slice(0, 7)); // até o fim deste mês
+  const perguntas = (S, hoje) => agenda(S, hoje).filter(x => x.perguntar && x.quando <= hoje);
+  // Para a notificação: no dia e, sem resposta, mais duas vezes nos dias seguintes
+  function novasPerguntas(S, hoje, vistos) {
+    const antes = (vistos && vistos.contas) || {}, contas = {}, novas = [];
+    for (const x of perguntas(S, hoje)) {
+      const v = antes[x.k], mesma = v && v.q === x.quando;
+      if (!mesma || (v.d < hoje && v.n < 3)) { novas.push(x); contas[x.k] = { q: x.quando, d: hoje, n: mesma ? v.n + 1 : 1 }; } else contas[x.k] = v;
+    }
+    return { novas, contas };
+  }
+  function registrarPagamento(S, x, op) {
+    const c = S.contas.find(k => k.id === op.conta), t = { id: novoId(), conta: op.conta, data: op.data, desc: x.ref.nome, valor: -arred(op.valor), origem: 'manual' };
+    if (x.k[0] === 'r') { t.rec = x.ref.id; t.recMes = x.mes; }
+    if (x.k[0] === 'p') { t.parc = x.ref.id; t.parcela = { n: x.n, total: x.ref.total }; }
+    if (c && c.tipo === 'cartao') t.mesFatura = x.k[0] === 'p' ? x.mes : mesDaFatura(t.data, c);
+    t.categoria = x.ref.categoria || classificar(S, t, c); if (x.ref.categoria) t.catManual = true;
+    if (t.categoria === 'outros' && x.tipo === 'assinaturas') t.categoria = 'assinaturas';
+    x.ref.conta = op.conta; S.tx.push(t); (S.baixas = S.baixas || {})[x.k] = { s: 'pago', tx: t.id };
+    return t;
+  }
+  function limparBaixas(S, hoje) { // respostas antigas não precisam ficar
+    const lim = somaMes(hoje.slice(0, 7), -3), b = S.baixas || {};
+    S.compromissos = (S.compromissos || []).filter(c => !(b['c:' + c.id] && b['c:' + c.id].s && c.data.slice(0, 7) < lim));
+    const vivos = new Set(S.compromissos.map(c => 'c:' + c.id));
+    for (const k of Object.keys(b)) if (k[0] === 'c' ? !vivos.has(k) : k.slice(-7) < lim) delete b[k];
   }
   function podeGastar(S, hoje) {
     const mes = hoje.slice(0, 7), r = resumo(S, mes), prev = rendaPrevista(S, mes);
@@ -590,8 +639,8 @@
     const fixas = soma(recs.filter(r => r.tipo === 'fixas'), r => +r.valor), assin = soma(recs.filter(r => r.tipo === 'assinaturas'), r => +r.valor);
     return Array.from({ length: n || 12 }, (_, i) => {
       const m = somaMes(mes, i + 1), l = parcelasNoMes(ps, m), parcelas = soma(l, g => g.valor);
-      const total = arred(parcelas + fixas + assin);
-      return { mes: m, parcelas, fixas, assinaturas: assin, total, renda, livre: arred(renda - total), terminam: ps.filter(g => g.fim === m) };
+      const avulsas = soma(agenda(S, hoje).filter(x => x.tipo === 'avulsa' && x.quando.slice(0, 7) === m), x => x.valor), total = arred(parcelas + fixas + assin + avulsas);
+      return { mes: m, parcelas, avulsas, fixas, assinaturas: assin, total, renda, livre: arred(renda - total), terminam: ps.filter(g => g.fim === m) };
     });
   }
 
@@ -721,6 +770,6 @@
   return {
     composicao, limitesDoMes, alertasNovos, reserva, informarReserva, primeiroNome, donoDaConta, visao, CATEGORIAS, GRUPOS, categoriasDe, categoria, arred, soma, somaMes, difMes, diasNoMes, novoId, chave, numero, data, ehData, semAcento, lerParcela, classificar,
     marcarTransferencias, mesDaFatura, textoDe, lerOFX, lerCSV, faturaInvertida, prepararImportacao, conciliar, indice, mesDe, papel, recorrenteDe, resumo,
-    parcelamentos, parcelasNoMes, nomeLimpo, titulo, sugerirRecorrentes, aumentos, rendaPrevista, aVencer, podeGastar, futuro, diagnostico, analise, nomeMes, aplicarPluggy
+    parcelamentos, parcelasNoMes, nomeLimpo, titulo, sugerirRecorrentes, aumentos, rendaPrevista, aVencer, agenda, perguntas, novasPerguntas, registrarPagamento, limparBaixas, soManual, somaDias, podeGastar, futuro, diagnostico, analise, nomeMes, aplicarPluggy
   };
 });

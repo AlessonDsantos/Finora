@@ -151,3 +151,31 @@ test('análise: não sugere cortar saúde nem doação, e transferência não co
   const a = N.analise(base({ tx: l }), '2026-12-19'); assert.equal(a.saiu, 1550); assert.equal(a.total, 0); assert.deepEqual(a.dicas.map(d => d.id), ['assinaturas', 'pessoas']);
   assert.equal(N.analise(base({ tx: [] }), '2026-12-19').vazio, true);
 });
+test('Mercado: só supermercado; Livre, Pago e Bitcoin ficam fora mesmo com nome cortado', () => {
+  const c = (d, b) => N.classificar(base({}), { desc: d, valor: -10, catBanco: b }, { id: 'c', tipo: 'cartao' });
+  for (const d of ['MERCADOLIVRE*LOJA', 'MERCADO LIVRE', 'MERCADOLIVR', 'MERCADOLI', 'MERCADO L', 'MERCADO*LIVRE', 'MP *MERCADOLIVRE']) assert.equal(c(d, 'Groceries'), 'compras', d);
+  for (const d of ['MERCADO PAGO', 'MERCADOPAG', 'MERCADO P', 'MERCPAGO', 'MERCADO BITCOIN', 'MERCADOPAGO*JOAO']) assert.notEqual(c(d, 'Groceries'), 'mercado', d);
+  for (const d of ['SUPERMERCADO BOM', 'MERCADO LIMA', 'MERCADO PAO QUENTE', 'ATACADAO', 'ACOUGUE DO ZE', 'HORTIFRUTI X', 'MERCADOPAGO*SUPERMERCADO BOM', 'MERCADO DO JOSE']) assert.equal(c(d), 'mercado', d);
+  assert.equal(c('MERCADOPAGO*PADARIA REAL'), 'restaurante');
+});
+test('contas a pagar: pergunta no dia, registra, adia e não repete', () => {
+  const S = base({ tx: [], contas: [], limites: {}, compromissos: [{ id: 'x', nome: 'Conta de luz', valor: 180, data: '2026-12-19' }, { id: 'y', nome: 'Dentista', valor: 300, data: '2027-01-10' }], recorrentes: [{ id: 'r', nome: 'Aluguel', chave: 'ALUGUEL', valor: 900, dia: 18, tipo: 'fixas', criado: '2026-11-01' }, { id: 'n', nome: 'Curso', chave: 'CURSO', valor: 50, dia: 5, tipo: 'fixas', criado: '2026-12-10', perguntar: true }], baixas: {} });
+  const ks = (h) => N.perguntas(S, h).map(x => x.k);
+  assert.deepEqual(ks('2026-12-17'), ['r:r:2026-11']); assert.deepEqual(ks('2026-12-19'), ['r:r:2026-11', 'r:r:2026-12', 'c:x']);
+  S.contas.push({ id: 'd', tipo: 'banco', nome: 'Dinheiro' });
+  const q = (k, h) => N.agenda(S, h).find(x => x.k === k);
+  const t = N.registrarPagamento(S, q('r:r:2026-11', '2026-12-19'), { data: '2026-12-19', valor: 900, conta: 'd' }); assert.equal(t.valor, -900);
+  assert.deepEqual(ks('2026-12-19'), ['r:r:2026-12', 'c:x'], 'pagar novembro atrasado não dá baixa em dezembro');
+  const l = N.registrarPagamento(S, q('c:x', '2026-12-19'), { data: '2026-12-19', valor: 175, conta: 'd' }); assert.equal(l.categoria, 'contas'); assert.equal(N.resumo(S, '2026-12').saiu, 1075);
+  S.baixas['r:r:2026-12'] = { q: '2026-12-22' }; assert.deepEqual(ks('2026-12-21'), []); assert.deepEqual(ks('2026-12-22'), ['r:r:2026-12']); assert.equal(N.aVencer(S, '2026-12-21').some(x => x.k === 'r:r:2026-12' && x.adiada), true);
+  S.tx = S.tx.filter(x => x !== l); assert.ok(ks('2026-12-22').includes('c:x'), 'apagou o gasto, volta a perguntar');
+  assert.equal(N.futuro(S, '2026-12-19')[0].avulsas, 300);
+  let v = {}; const env = (h) => { const r = N.novasPerguntas(S, h, { contas: v }); v = r.contas; return r.novas.length; };
+  assert.deepEqual([env('2026-12-22'), env('2026-12-22'), env('2026-12-23'), env('2026-12-24'), env('2026-12-25')], [2, 0, 2, 2, 0]);
+});
+test('conta a pagar some quando o banco já trouxe, e parcela à mão dá baixa na certa', () => {
+  const S = base({ tx: [tx('b', '2026-12-18', -180, 'PAGAMENTO BOLETO ENEL LUZ', 'contas')], compromissos: [{ id: 'x', nome: 'Luz Enel', valor: 180, data: '2026-12-19' }], parcelamentos: [{ id: 'p', nome: 'Sofá', valor: 100, total: 3, inicio: '2026-11', dia: 10, perguntar: true, criado: '2026-12-01' }], baixas: {} });
+  const a = N.perguntas(S, '2026-12-19'); assert.deepEqual(a.map(x => [x.k, x.n]), [['p:p:2026-12', 2]]);
+  const t = N.registrarPagamento(S, a[0], { data: '2026-12-19', valor: 100, conta: 'b' }); assert.deepEqual(t.parcela, { n: 2, total: 3 });
+  assert.equal(N.perguntas(S, '2026-12-19').length, 0); assert.deepEqual(N.perguntas(S, '2027-01-10').map(x => x.n), [3]); assert.equal(N.resumo(S, '2026-12').grupos.parcelas, 100);
+});

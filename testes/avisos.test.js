@@ -44,3 +44,10 @@ test('endereços aceitos e chave estável', () => {
   for (const h of ['fcm.googleapis.com.evil.com', 'evil.com/fcm.googleapis.com', 'localhost', 'xfcm.googleapis.com']) assert.ok(!subValida(sub(h)), h);
   assert.equal(vapid().publicKey, vapid().publicKey); assert.equal(Buffer.from(vapid().publicKey, 'base64url').length, 65);
 });
+test('no dia da conta, pergunta se já pagou, uma vez por dia, sem o valor', async () => {
+  const hoje = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
+  banco['/usuarios/ana/dados/geral'] = { json: sv({ contas: [], compromissos: [{ id: 'l', nome: 'Conta de luz', valor: 180.5, data: hoje }] }) }; delete banco['/usuarios/ana/dados/avisos']; tx = {}; saidas = [];
+  assert.equal((await get(OK)).j.enviados, 1); assert.equal(saidas[0][1].titulo, 'Você já pagou Conta de luz?'); assert.equal(saidas[0][1].pagar, 'c:l'); assert.ok(!/180/.test(JSON.stringify(saidas[0][1])));
+  assert.equal((await get(OK)).j.enviados, 0);
+  const l = Array.from({ length: 6 }, (_, i) => ({ k: 'c:' + i, nome: 'C' + i, quando: hoje })); assert.equal(api._teste.cobrancas(l, hoje).length, 5);
+});

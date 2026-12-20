@@ -62,6 +62,13 @@ Quem administra o Firebase consegue ver os lançamentos de todos os usuários pe
 - Transferência entre suas contas e dinheiro guardado não são gasto.
 - "Ainda dá para gastar" = renda − o que saiu − o que foi guardado − o que ainda vai vencer no mês.
 
+## Contas a pagar e "já pagou?"
+
+- Em Compromissos, a pessoa cadastra contas avulsas ou mensais, parcelas e assinaturas. Com "Perguntar no dia se já paguei" ligado, o app pergunta ao abrir e por notificação (verificação diária, perto das 9h).
+- "Já paguei" cria o gasto; "Ainda não" pede uma nova data e volta a perguntar nela. Sem resposta, a notificação se repete no máximo por mais dois dias; a pergunta continua no app.
+- As respostas ficam em `baixas`, dentro de `dados/geral`. Apagar o gasto criado faz a conta voltar a ser cobrada.
+- Com banco conectado, contas mensais vêm com a pergunta desligada, porque o pagamento aparece sozinho.
+
 ## Importar em PDF
 
 - `js/pdf.js` lê o PDF no próprio aparelho, com a biblioteca PDF.js (`vendor/pdf.min.mjs`, licença Apache 2.0), carregada só na primeira vez que alguém importa um PDF. O arquivo e a senha dele não são enviados nem guardados.
