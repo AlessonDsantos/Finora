@@ -239,3 +239,4 @@ body:not(.sem-menu) #instalar { bottom: calc(4.75rem + env(safe-area-inset-botto
 
 #balao { position: fixed; z-index: 60; max-width: min(20rem, calc(100vw - 16px)); padding: .65rem .85rem; border-radius: .6rem; background: var(--tinta); color: var(--papel); font-size: .92rem; line-height: 1.4; pointer-events: none; } #balao[hidden] { display: none; }
 .form .entra { margin-top: -.6rem; } .entra:empty { display: none; } @media (hover: hover) { .so-toque { display: none; } }
+.responder .texto.ruim { color: var(--ruim); } .passos { padding-left: 1.2rem; display: grid; gap: .5rem; list-style: disc; margin: .3rem 0 1rem; }

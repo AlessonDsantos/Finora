@@ -72,8 +72,7 @@ test('parcelas: junta as vistas, projeta as próximas e não repete a manual', (
 });
 test('recorrentes: acha assinatura, ignora compra frequente', () => {
   const S = base(); for (const m of ['09', '10', '11', '12']) { S.tx.push(tx('c', `2026-${m}-08`, m === '12' ? -50 : -44.9, 'NETFLIX.COM', 'assinaturas')); for (const d of ['03', '12', '25']) S.tx.push(tx('c', `2026-${m}-${d}`, -20, 'PADARIA', 'restaurante')); S.tx.push(tx('b', `2026-${m}-05`, -1200, 'ALUGUEL IMOBILIARIA', 'moradia')); }
-  const s = N.sugerirRecorrentes(S, '2026-12-26'); assert.deepEqual(s.map(x => x.tipo), ['fixas', 'assinaturas']);
-  S.recorrentes = s.map((x, k) => ({ id: 'r' + k, ...x })); assert.equal(N.sugerirRecorrentes(S, '2026-12-26').length, 0);
+  assert.equal(N.sugerirRecorrentes(S, '2026-12-26').length, 0, 'empresas conhecidas não perguntam'); N.acharContas(S, '2026-12-26'); assert.deepEqual(S.recorrentes.map(x => x.tipo).sort(), ['assinaturas', 'fixas']);
   assert.equal(N.aumentos(S).length, 1); assert.equal(N.resumo(S, '2026-12').grupos.assinaturas, 50);
 });
 test('pode gastar desconta o que ainda vai vencer', () => {
@@ -106,8 +105,7 @@ test('filtro por pessoa: cada um fecha certo e a casa não conta o Pix entre os 
 test('a mesma assinatura das duas pessoas vira duas sugestões', () => {
   const S = base({ titulares: [{ id: 'J', nome: 'A B' }, { id: 'M', nome: 'C D' }], contas: [{ id: 'j', tipo: 'cartao', titular: 'J' }, { id: 'm', tipo: 'cartao', titular: 'M' }] });
   for (const k of ['10', '11', '12']) for (const c of ['j', 'm']) S.tx.push(tx(c, `2026-${k}-08`, -23.9, 'SPOTIFY', 'assinaturas'));
-  const s = N.sugerirRecorrentes(S, '2026-12-19'); assert.deepEqual(s.map(x => x.titular).sort(), ['J', 'M']);
-  S.recorrentes = s.map((x, k) => ({ id: 'r' + k, ...x })); assert.equal(N.resumo(S, '2026-12').grupos.assinaturas, 47.8); assert.equal(N.aVencer(S, '2026-12-19').length, 0); assert.equal(N.visao(S, 'M').recorrentes.length, 1);
+  N.acharContas(S, '2026-12-19'); assert.deepEqual(S.recorrentes.map(x => x.titular).sort(), ['J', 'M']); assert.equal(N.resumo(S, '2026-12').grupos.assinaturas, 47.8); assert.equal(N.aVencer(S, '2026-12-19').length, 0); assert.equal(N.visao(S, 'M').recorrentes.length, 1);
 });
 test('nome do gasto sem o prefixo do banco, e regra antiga continua valendo', () => {
   const nm = (d) => N.nomeLimpo({ desc: d });
@@ -234,10 +232,18 @@ test('nome que muda de um mês para o outro é a mesma assinatura, e a repetida 
     const S = base({ contas: C, tx: [ac('2026-11-08', 23.9, a), ac('2026-12-08', 23.9, b)], recorrentes: [{ id: '1', auto: true, tipo: 'assinaturas', nome: 'A', chave: N.chave(a), valor: 23.9, dia: 8, ult: '2026-11-08' }, { id: '2', auto: true, tipo: 'assinaturas', nome: 'Dl Spotify P4a51', chave: N.chave(b), valor: 23.9, dia: 8, ult: '2026-12-08' }], naoRecorrentes: [] });
     N.acharContas(S, H); assert.deepEqual(S.recorrentes.map(r => r.nome), ['Spotify'], a + ' / ' + b); assert.equal(N.aVencer(S, H).length, 0); assert.equal(N.acharContas(S, H), false);
   }
-  const G = base({ contas: C, tx: [ac('2026-11-25', 9.99, 'GOOGLE GOOGLE ONE'), ac('2026-12-02', 9.99, 'PAYPAL GOOGLE GOOGLE')], recorrentes: [], naoRecorrentes: [] }); N.acharContas(G, H); assert.equal(G.recorrentes.length, 2, 'cobranças próximas são contas diferentes');
+  const G = base({ contas: C, tx: [ac('2026-11-25', 9.99, 'GOOGLE GOOGLE ONE'), ac('2026-12-02', 9.99, 'PAYPAL GOOGLE GOOGLE')], recorrentes: [], naoRecorrentes: [] }); N.acharContas(G, H); assert.deepEqual(G.recorrentes.map(r => r.nome), ['Google One'], 'cobranças próximas são contas diferentes; a desconhecida não entra sozinha');
   const M = base({ contas: C, tx: [ac('2026-11-08', 23.9, 'SPOTIFY'), ac('2026-12-08', 23.9, 'SPOTIFY')], recorrentes: [{ id: 'm', tipo: 'assinaturas', nome: 'Spotify', chave: 'SPOTIFY', valor: 23.9, dia: 8 }, { id: '2', auto: true, tipo: 'assinaturas', nome: 'X', chave: 'DL SPOTIFY P A', valor: 23.9, dia: 8, ult: '2026-12-08' }], naoRecorrentes: [] }); N.acharContas(M, H); assert.deepEqual(M.recorrentes.map(r => r.id), ['m']);
 });
 test('parcela do cartão não fica como pendente depois do vencimento da fatura', () => {
   const p = (d, n, m) => tx('b', d, -29.9, `EC BECONFIDEN ${n}/12`, 'compras', { parcela: { n, total: 12 }, mesFatura: m }), S = base({ contas: [{ id: 'b', tipo: 'cartao', fecha: 1, vence: 8 }], tx: [p('2026-09-15', 8, '2026-10'), p('2026-10-15', 9, '2026-11')] });
   assert.equal(N.aVencer(S, '2026-12-05').length, 1); assert.equal(N.aVencer(S, '2026-12-20').length, 0); assert.equal(N.futuro(S, '2026-12-20')[0].parcelas, 29.9);
+});
+test('empresa conhecida entra sozinha; desconhecida espera a pessoa dizer se reconhece', () => {
+  const l = []; const p = (d, v, ds, c) => l.push(tx('b', d, -v, ds, c));
+  ['10', '11'].forEach(m => { p(`2026-${m}-21`, 25.9, 'NETFLIX.COM', 'assinaturas'); p(`2026-${m}-24`, 180, 'ENEL SP', 'contas'); p(`2026-${m}-06`, 6.5, 'EBN CAPCUT', 'assinaturas'); p(`2026-${m}-12`, 39.9, 'XPTO SERVICOS DIGITAIS', 'outros'); });
+  const S = base({ tx: l, recorrentes: [{ id: 'v', auto: true, tipo: 'fixas', nome: 'Velha', chave: 'XPTO SERVICOS DIGITAIS', valor: 39.9, dia: 12, ult: '2026-11-12' }], naoRecorrentes: [] }), H = '2026-12-05';
+  N.acharContas(S, H); assert.deepEqual(S.recorrentes.map(r => r.nome).sort(), ['Enel Sp', 'Netflix']);
+  const sg = N.sugerirRecorrentes(S, H); assert.deepEqual(sg.map(x => x.nome).sort(), ['Ebn Capcut', 'Xpto Servicos Digitais']); assert.equal(sg[0].cobrancas.length, 2);
+  S.naoRecorrentes.push('EBN CAPCUT'); assert.equal(N.sugerirRecorrentes(S, H).length, 1);
 });

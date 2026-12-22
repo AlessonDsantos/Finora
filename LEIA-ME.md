@@ -74,7 +74,7 @@ Quem administra o Firebase consegue ver os lançamentos de todos os usuários pe
 - "Posso comprar?" usa a renda, as contas, parcelas e assinaturas já conhecidas e a média do dia a dia de até 3 meses completos. Mostra a sobra mês a mês, o melhor mês nos próximos 12 e quando daria para pagar à vista.
 - O resumo sai aos domingos por notificação, sem valores; os números aparecem ao abrir. Dá para desligar em Ajustes.
 - O que entra em cada categoria está em `ENTRA`, em `js/nucleo.js`. Aparece em um balão ao passar o mouse e, no celular, ao tocar na categoria.
-- "Falta pagar" usa os últimos 3 meses (`acharContas`): assinatura entra na primeira cobrança; conta fixa, com 2 meses; outros gastos, com 3 meses de dia e valor parecidos. Saem quando o pagamento aparece, e do cadastro depois de 70 dias sem cobrança. "Não se repete" impede que voltem.
+- "Falta pagar" usa os últimos 3 meses (`acharContas`): assinatura entra na primeira cobrança; conta fixa, com 2 meses; outros gastos, com 3 meses de dia e valor parecidos. Saem quando o pagamento aparece, e do cadastro depois de 70 dias sem cobrança. "Não se repete" impede que voltem. Só entram sozinhas as de empresas conhecidas (`conhecida`); as outras, com 2 meses de valor parecido, aparecem em Compromissos perguntando se a pessoa reconhece.
 - Pix para alguém da casa é reconhecido pelo nome inteiro, cortado no fim ou com o meio abreviado.
 
 ## Importar em PDF

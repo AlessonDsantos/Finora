@@ -540,10 +540,10 @@
     for (const { k, d, l } of mapa.values()) {
       if ((S.naoRecorrentes || []).some(n => chave(n) === k) || recorrenteDe(S, l[0])) continue;
       const meses = new Set(l.map(t => t.data.slice(0, 7)));
-      const conhecido = STREAMINGS.test(k) || l.some(t => t.categoria === 'assinaturas');
+      const conhecido = STREAMINGS.test(k) || l.some(t => t.categoria === 'assinaturas'); if (conhecida(k)) continue; // essas entram sozinhas
       const cat = ix.cats.get(l[l.length - 1].categoria) || {};
       const fixa = cat.grupo === 'fixas';
-      if (meses.size < (conhecido ? 2 : 3) || l.length / meses.size > 1.25) continue;
+      if (meses.size < 2 || l.length / meses.size > 1.25) continue;
       l.sort((a, b) => a.data.localeCompare(b.data));
       const ult = l[l.length - 1];
       if (difMes(ult.data.slice(0, 7), mesHoje) > 1) continue;
@@ -551,7 +551,7 @@
       if (vs.some(v => Math.abs(v - med) > med * (fixa ? 0.6 : 0.15))) continue;
       const dias = l.slice(-4).map(t => +t.data.slice(8)), alcance = Math.max(...dias) - Math.min(...dias);
       if (Math.min(alcance, 30 - alcance) > 6) continue;
-      out.push({ chave: k, titular: d || undefined, nome: titulo(nomeLimpo(ult)), valor: arred(-ult.valor), dia: +ult.data.slice(8), tipo: fixa || !conhecido && !['assinaturas', 'lazer'].includes(ult.categoria) ? 'fixas' : 'assinaturas', categoria: ult.categoria, vezes: meses.size });
+      out.push({ chave: k, titular: d || undefined, nome: titulo(nomeLimpo(ult)), valor: arred(-ult.valor), dia: +ult.data.slice(8), tipo: fixa || !conhecido && !['assinaturas', 'lazer'].includes(ult.categoria) ? 'fixas' : 'assinaturas', categoria: ult.categoria, vezes: meses.size, cobrancas: l.slice(-6).map(t => ({ data: t.data, valor: -t.valor, desc: t.desc, conta: t.conta })) });
     }
     return out.sort((a, b) => b.valor - a.valor);
   }
@@ -738,6 +738,9 @@
   // Assinatura entra na primeira cobrança; conta fixa (luz, aluguel, empréstimo), com 2 meses; o resto, só com 3 meses de dia e valor parecidos.
   const marca = (k) => { const m = STREAMINGS.exec(k); return m && !/^(CLUBE|ASSINATURA|MAX)$/.test(m[0]) ? m[0].trim() : ''; };
   const mesmoNome = (a, b) => a === b || (a.length >= 4 && b.includes(a)) || (b.length >= 4 && a.includes(b)) || (!!marca(a) && marca(a) === marca(b));
+  // Empresa conhecida (Netflix, Enel, Sabesp, seguradora...): entra sozinha. As outras esperam a pessoa dizer se reconhece.
+  const CONHECIDAS = ['assinaturas', 'contas', 'moradia', 'seguros', 'emprestimo', 'educacao', 'saude'];
+  const conhecida = (k) => !!marca(k) || PALAVRAS.some(([id, re]) => CONHECIDAS.includes(id) && re.test(k));
   const perto = (a, b) => Math.abs(a - b) <= Math.max(a, b) * 0.15;
   function acharContas(S, hoje) {
     const mes = hoje.slice(0, 7), ini = somaMes(mes, -3) + '-01', lim70 = somaDias(hoje, -70), ix = indice(S), nao = new Set((S.naoRecorrentes || []).map(n => chave(n))), mapa = new Map();
@@ -767,6 +770,7 @@
       for (const q of grupos) {
         const ult = q[q.length - 1], vs = q.slice(-3).map(t => -t.valor), med = soma(vs) / vs.length, dias = q.slice(-3).map(t => +t.data.slice(8)), alcance = Math.max(...dias) - Math.min(...dias), varia = Math.max(...vs.map(v => Math.abs(v - med))) / med;
         if (assin ? ult.data < somaDias(hoje, -45) : porConta(q) < (fixa ? 2 : 3) || difMes(ult.data.slice(0, 7), mes) > 1 || varia > (fixa ? 0.6 : 0.15) || Math.min(alcance, 30 - alcance) > (fixa ? 8 : 6)) continue;
+        if (!conhecida(k) && !recs.some(x => x.auto && x.ok && chave(x.chave) === k)) continue; // desconhecida: vai para "Você reconhece?"
         const media = !assin && varia > 0.02, ord = dias.slice().sort((a, b) => a - b);
         const n = { valor: arred(media ? med : -ult.valor), dia: assin || alcance > 15 ? +ult.data.slice(8) : ord[ord.length >> 1], ult: ult.data, media, meses: porConta(q), chave: k, nome: titulo(marca(k) || nomeLimpo(ult)) };
         let r = recs.find(x => x.auto && (chave(x.chave) === k || ks.has(chave(x.chave))) && (x.titular || '') === d && (!dividiu || Math.abs(x.valor - n.valor) <= n.valor * 0.05) && !vivas.has(x.id));
@@ -776,7 +780,7 @@
     }
     // tira a repetida que já tinha sido criada, por outra automática ou por uma que a pessoa cadastrou
     const antes = recs.length, dupla = (r) => r.auto && !vivas.has(r.id) && recs.some(x => x !== r && (x.titular || r.titular || '') === (r.titular || '') && (vivas.has(x.id) || !x.auto) && !x.porValor && mesmoNome(chave(x.chave || x.nome), chave(r.chave)) && perto(x.valor, r.valor));
-    S.recorrentes = recs.filter(r => !dupla(r) && !(r.auto && r.ult && r.ult < lim70));
+    S.recorrentes = recs.filter(r => !dupla(r) && !(r.auto && r.ult && r.ult < lim70) && !(r.auto && !r.ok && !conhecida(chave(r.chave)))); // as que entraram antes sem pergunta voltam para a confirmação
     return mudou || S.recorrentes.length !== antes;
   }
   // "Foi este pagamento": liga a conta ao lançamento que já está no app e aprende o nome para os próximos meses
@@ -926,6 +930,6 @@
   return {
     composicao, limitesDoMes, alertasNovos, reserva, informarReserva, primeiroNome, donoDaConta, visao, CATEGORIAS, GRUPOS, categoriasDe, categoria, arred, soma, somaMes, difMes, diasNoMes, novoId, chave, numero, data, ehData, semAcento, lerParcela, classificar,
     marcarTransferencias, mesDaFatura, textoDe, lerOFX, lerCSV, faturaInvertida, prepararImportacao, conciliar, indice, mesDe, papel, recorrenteDe, resumo,
-    parcelamentos, parcelasNoMes, nomeLimpo, titulo, sugerirRecorrentes, aumentos, rendaPrevista, diaADia, simularCompra, resumoSemana, acharContas, ligarPagamento, candidatos, casaNome, juntarCompras, ENTRA, aVencer, agenda, perguntas, novasPerguntas, registrarPagamento, limparBaixas, soManual, somaDias, podeGastar, futuro, diagnostico, analise, nomeMes, aplicarPluggy
+    parcelamentos, parcelasNoMes, nomeLimpo, titulo, sugerirRecorrentes, aumentos, rendaPrevista, diaADia, simularCompra, resumoSemana, acharContas, conhecida, ligarPagamento, candidatos, casaNome, juntarCompras, ENTRA, aVencer, agenda, perguntas, novasPerguntas, registrarPagamento, limparBaixas, soManual, somaDias, podeGastar, futuro, diagnostico, analise, nomeMes, aplicarPluggy
   };
 });
