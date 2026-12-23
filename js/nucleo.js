@@ -10,7 +10,7 @@
   // grupo: fixas | assinaturas | dia | entrada | neutro (não conta como gasto nem como renda)
   const CATEGORIAS = [
     { id: 'moradia', nome: 'Moradia', grupo: 'fixas' },
-    { id: 'contas', nome: 'Água, luz, internet', grupo: 'fixas' },
+    { id: 'contas', nome: 'Serviços', grupo: 'fixas' },
     { id: 'emprestimo', nome: 'Empréstimos e financiamentos', grupo: 'fixas' },
     { id: 'seguros', nome: 'Seguros e impostos', grupo: 'fixas' },
     { id: 'assinaturas', nome: 'Assinaturas e streaming', grupo: 'assinaturas' },
@@ -39,8 +39,8 @@
   };
   // O que entra em cada categoria, em palavras de quem usa
   const ENTRA = {
-    moradia: 'Aluguel, condomínio, IPTU e imobiliária.',
-    contas: 'Luz, água, gás, internet, telefone e celular.',
+    moradia: 'Aluguel, IPTU e imobiliária.',
+    contas: 'Luz, água, gás, condomínio, internet, telefone e celular.',
     emprestimo: 'Empréstimos, financiamento de casa ou carro, consórcio, crediário e consignado.',
     seguros: 'Seguro do carro, da casa ou de vida, IPVA, licenciamento, DARF e DAS.',
     assinaturas: 'Netflix, Spotify, Amazon Prime, Google One, aplicativos e outros serviços cobrados todo mês.',
@@ -152,8 +152,8 @@
     ['transporte', /\bUBER\b|\b99\b|99 ?APP|99 ?POP|99 ?TAXI|CABIFY|POSTO|SHELL|IPIRANGA|PETROBRAS|COMBUST|AUTO ?POSTO|ESTACIONA|ZONA AZUL|SEM PARAR|VELOE|CONECTCAR|METRO\b|BILHETE|SPTRANS|CPTM|PEDAGIO|OFICINA|AUTOPEC/],
     ['mercado', /MERCADO(?! ?(PAGO|LIVRE|\*))|SUPERM|ATACAD|ASSAI|CARREFOUR|EXTRA HIPER|PAO DE ACUCAR|HORTIFRUTI|SACOLAO|ACOUGUE|QUITANDA|MINUTO PA|OXXO|MERCEARIA|SONDA|TENDA AT|ROLDAO/],
     ['saude', /DROGA|FARMA|PAGUE MENOS|HOSPITAL|CLINICA|LABORATORIO|ODONTO|DENTISTA|UNIMED|AMIL\b|PSICO|OTICA|MEDIC/],
-    ['contas', /\bCONTA DE (LUZ|AGUA|GAS|CELULAR|TELEFONE)|^(LUZ|AGUA|GAS|CELULAR)$|ENEL|SABESP|CPFL|LIGHT\b|CEMIG|COPEL|CELESC|COMGAS|ENERGIA|SANEAMENTO|VIVO\b|\bTIM\b|CLARO\b|\bOI\b|NET ?SERV|INTERNET|TELEFON|FIBRA/],
-    ['moradia', /ALUGUEL|CONDOMINIO|IMOBILIARIA|QUINTO ?ANDAR|IPTU/],
+    ['contas', /CONDOMINIO|\bCOND(\.| )|\bCONTA DE (LUZ|AGUA|GAS|CELULAR|TELEFONE)|^(LUZ|AGUA|GAS|CELULAR)$|ENEL|SABESP|CPFL|LIGHT\b|CEMIG|COPEL|CELESC|COMGAS|ENERGIA|SANEAMENTO|VIVO\b|\bTIM\b|CLARO\b|\bOI\b|NET ?SERV|INTERNET|TELEFON|FIBRA/],
+    ['moradia', /ALUGUEL|IMOBILIARIA|QUINTO ?ANDAR|IPTU/],
     ['emprestimo', /EMPRESTIMO|FINANCIAMENTO|CONSORCIO|CREDIARIO|PREST(ACAO)? (CASA|VEICULO)|CONSIGNADO/],
     ['seguros', /SEGURO|SEGURADORA|IPVA|LICENCIAMENTO|\bDARF\b|\bDAS\b|RECEITA FEDERAL|PORTO ?SEG/],
     ['educacao', /ESCOLA|PAPELARIA|KALUNGA|FACULDADE|UNIVERS|CURSO|UDEMY|ALURA|LIVRARIA|HOTMART|COLEGIO/],

@@ -247,3 +247,7 @@ test('empresa conhecida entra sozinha; desconhecida espera a pessoa dizer se rec
   const sg = N.sugerirRecorrentes(S, H); assert.deepEqual(sg.map(x => x.nome).sort(), ['Ebn Capcut', 'Xpto Servicos Digitais']); assert.equal(sg[0].cobrancas.length, 2);
   S.naoRecorrentes.push('EBN CAPCUT'); assert.equal(N.sugerirRecorrentes(S, H).length, 1);
 });
+test('condomínio vai para Serviços', () => {
+  const c = (d) => N.classificar(base({}), { desc: d, valor: -500 }, { id: 'b', tipo: 'banco' });
+  assert.equal(c('PAGAMENTO CONDOMINIO EDIF SOL'), 'contas'); assert.equal(c('ALUGUEL APTO'), 'moradia'); assert.equal(N.categoria(base({}), 'contas').nome, 'Serviços');
+});

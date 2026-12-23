@@ -921,8 +921,8 @@
     if (doServidor && !sincAuto && loja.tipo === 'nuvem') { sincAuto = true; if (S.conexoes.some(c => !c.ultima || Date.now() - Date.parse(c.ultima) > 6 * 36e5)) setTimeout(() => sincronizar(true)); else setTimeout(aoAbrir); }
     else if (primeira && loja.tipo === 'local') setTimeout(perguntarContas);
     if (doServidor && loja.tipo !== 'exemplo' && !contasVistas) { contasVistas = true; if (N.acharContas(S, hoje)) { salvarGeral(); if (!$('#janela').open) desenhar(); } }
-    if (doServidor && loja.tipo !== 'exemplo' && S.config.regras !== 4) { // as regras de Mercado e Compras mudaram: corrige o que já estava salvo, menos o que foi escolhido à mão
-      S.config.regras = 4; N.limparBaixas(S, hoje); const m = [...new Set(N.juntarCompras(S).concat(reclassificar()))]; salvarTx(m); salvarGeral(); if (!$('#janela').open) desenhar();
+    if (doServidor && loja.tipo !== 'exemplo' && S.config.regras !== 5) { // as regras de Mercado e Compras mudaram: corrige o que já estava salvo, menos o que foi escolhido à mão
+      S.config.regras = 5; N.limparBaixas(S, hoje); const m = [...new Set(N.juntarCompras(S).concat(reclassificar()))]; salvarTx(m); salvarGeral(); if (!$('#janela').open) desenhar();
     }
   }
   // ---------- Login ----------
